@@ -1,0 +1,508 @@
+"""Build output/CNT_3_6_Explanation_and_Improvements.pdf.
+
+Run from repo root:  python3 archive_code/build_pdf.py
+Reads the already-generated result JSON/CSV files and visualisation PNGs;
+does not rerun the notebook or the simulator.
+Requires: reportlab, Pillow (both listed in archive_code/README.md).
+"""
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+
+from PIL import Image as PILImage
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (
+    Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate,
+    Spacer, Table, TableStyle,
+)
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+OUT = ROOT / "output"
+PDF = OUT / "CNT_3_6_Explanation_and_Improvements.pdf"
+VIS = OUT / "visualisations"
+DATA = OUT / "results_data"
+
+# ---------------------------------------------------------------- fonts
+FONT_DIR = Path("/usr/share/fonts/truetype/dejavu")
+try:
+    pdfmetrics.registerFont(TTFont("DVS", FONT_DIR / "DejaVuSans.ttf"))
+    pdfmetrics.registerFont(TTFont("DVS-B", FONT_DIR / "DejaVuSans-Bold.ttf"))
+    pdfmetrics.registerFont(TTFont("DVS-I", FONT_DIR / "DejaVuSans-Oblique.ttf"))
+    pdfmetrics.registerFont(TTFont("DVS-M", FONT_DIR / "DejaVuSansMono.ttf"))
+    BODY, BOLD, ITAL, MONO = "DVS", "DVS-B", "DVS-I", "DVS-M"
+except Exception:  # pragma: no cover - fallback on machines without DejaVu
+    BODY, BOLD, ITAL, MONO = "Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Courier"
+
+NAVY = colors.HexColor("#0B4F5C")
+TEAL = colors.HexColor("#00616E")
+RUST = colors.HexColor("#AB4C27")
+GREY = colors.HexColor("#58636B")
+LIGHT = colors.HexColor("#EAF2F4")
+LIGHT2 = colors.HexColor("#F7F9FA")
+AMBER = colors.HexColor("#FFF3E0")
+
+ss = getSampleStyleSheet()
+def st(name, **kw):
+    base = kw.pop("parent", ss["Normal"])
+    kw.setdefault("fontName", BODY)
+    return ParagraphStyle(name, parent=base, **kw)
+
+S = {
+    "title": st("title", fontName=BOLD, fontSize=25, leading=30, textColor=NAVY, alignment=TA_CENTER),
+    "subtitle": st("subtitle", fontSize=12, leading=17, textColor=GREY, alignment=TA_CENTER),
+    "h1": st("h1", fontName=BOLD, fontSize=15, leading=19, textColor=NAVY, spaceBefore=14, spaceAfter=7),
+    "h2": st("h2", fontName=BOLD, fontSize=11.5, leading=15, textColor=TEAL, spaceBefore=10, spaceAfter=4),
+    "h3": st("h3", fontName=BOLD, fontSize=10, leading=13, textColor=colors.black, spaceBefore=8, spaceAfter=3),
+    "body": st("body", fontSize=9.5, leading=14, alignment=TA_JUSTIFY, spaceAfter=5),
+    "bullet": st("bullet", fontSize=9.5, leading=14, leftIndent=14, bulletIndent=4, spaceAfter=3),
+    "small": st("small", fontSize=8.3, leading=11.5),
+    "caption": st("caption", fontName=ITAL, fontSize=8.2, leading=11, textColor=GREY, alignment=TA_CENTER, spaceBefore=3, spaceAfter=8),
+    "cell": st("cell", fontSize=8.3, leading=11),
+    "cellb": st("cellb", fontName=BOLD, fontSize=8.3, leading=11),
+    "cellw": st("cellw", fontName=BOLD, fontSize=8.3, leading=11, textColor=colors.white),
+    "mono": st("mono", fontName=MONO, fontSize=8.2, leading=11.5, leftIndent=8, spaceAfter=5),
+    "callout": st("callout", fontSize=9.3, leading=13.5),
+}
+
+def P(text, style="body"):
+    return Paragraph(text, S[style])
+
+def B(text):
+    return Paragraph(text, S["bullet"], bulletText="•")
+
+def fig(filename, caption, width_mm=165):
+    path = VIS / filename
+    with PILImage.open(path) as im:
+        w, h = im.size
+    width = width_mm * mm
+    return [Image(str(path), width=width, height=width * h / w),
+            Paragraph(caption, S["caption"])]
+
+def table(headers, rows, widths, header_color=TEAL, fontsize=None):
+    data = [[Paragraph(f"<b>{h}</b>", S["cellw"]) for h in headers]]
+    for r in rows:
+        data.append([Paragraph(str(c), S["cell"]) for c in r])
+    t = Table(data, colWidths=[w * mm for w in widths], repeatRows=1)
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), header_color),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#B9C6CA")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, LIGHT2]),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    return t
+
+def callout(title, text, bg=LIGHT):
+    inner = [[Paragraph(f"<b>{title}</b>", S["callout"])], [Paragraph(text, S["callout"])]]
+    t = Table(inner, colWidths=[172 * mm])
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), bg),
+        ("BOX", (0, 0), (-1, -1), 0.7, NAVY),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    return t
+
+def footer(canvas, doc):
+    canvas.saveState()
+    canvas.setFont(BODY, 7.5)
+    canvas.setFillColor(GREY)
+    if doc.page > 1:
+        canvas.drawString(15 * mm, 12 * mm, "CNT 3.6 — Explanation & Improvement Guide")
+        canvas.drawRightString(195 * mm, 12 * mm, f"Page {doc.page}")
+        canvas.setStrokeColor(colors.HexColor("#C9D4D8"))
+        canvas.line(15 * mm, 14.5 * mm, 195 * mm, 14.5 * mm)
+    canvas.restoreState()
+
+# ---------------------------------------------------------------- data
+bench = json.loads((DATA / "benchmark_summary.json").read_text())
+trace = json.loads((DATA / "trace_summary.json").read_text())
+synth = json.loads((DATA / "synthetic_summary.json").read_text())
+pp, cmpv = bench["per_policy"], bench["comparison"]
+tubes = list(csv.DictReader(open(ROOT / "solution/results/benchmark/tubes.csv")))
+n_used = sum(r["used_in_distribution"] == "True" for r in tubes)
+changed = [s for s in bench["samples"]
+           if abs(bench["per_specimen"][s]["active"] - bench["per_specimen"][s]["prior"]) > 1e-9]
+
+story = []
+
+# ---------------------------------------------------------------- cover
+story += [Spacer(1, 28 * mm),
+          Paragraph("Challenge 3.6", st("k", fontName=BOLD, fontSize=13, textColor=RUST, alignment=TA_CENTER)),
+          Spacer(1, 3 * mm),
+          Paragraph("Sample-Efficient Carbon Nanotube<br/>Characterisation Using<br/>Autonomous TEM", S["title"]),
+          Spacer(1, 6 * mm),
+          Paragraph("What was done, how the solution works,<br/>what the results really mean —<br/>and how to improve the code next", S["subtitle"]),
+          Spacer(1, 12 * mm)]
+banner = Table([[Paragraph(
+    "<b>Main result (25-specimen organiser benchmark)</b><br/>"
+    f"Active imaging: mean W1 = <b>{pp['active']['mean_w1_nm']:.3f} nm</b> in "
+    f"<b>{trace['active']['mean_time_s']:.2f} s</b> mean instrument time<br/>"
+    f"vs fixed fields {pp['fixed']['mean_w1_nm']:.3f} nm / {trace['fixed']['mean_time_s']:.2f} s "
+    f"and reactor-log prior {pp['prior']['mean_w1_nm']:.3f} nm / 0 s<br/>"
+    f"≈ {cmpv['active_vs_fixed_pct']:.1f}% lower W1 than fixed, in ≈43% less time.",
+    st("bannertxt", fontSize=10.5, leading=16, alignment=TA_CENTER))]], colWidths=[165 * mm])
+banner.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), LIGHT),
+                            ("BOX", (0, 0), (-1, -1), 0.8, NAVY),
+                            ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10)]))
+story += [banner, Spacer(1, 14 * mm),
+          Paragraph("Companion files: <b>cnt_3_6_solution.ipynb / .html</b> (executed notebook) · "
+                    "<b>EXPECTED_OUTPUT_REPORT.md / .html</b> (result tables) · "
+                    "<b>visualisations/</b> (8 plots) · <b>archive_code/</b> (all generating code)",
+                    st("covfoot", fontSize=9, leading=13, textColor=GREY, alignment=TA_CENTER)),
+          PageBreak()]
+
+# ---------------------------------------------------------------- 1 summary
+story += [P("1 &nbsp; Executive summary — what I did, in one page", "h1"),
+ P("I worked in <b>/home/sritejkumbar/cnt_agent</b>, which already contained "
+   "(a) a Linux-runnable synthetic-scope agent at the top level "
+   "(<b>agent.py / synthetic_scope.py / run.py</b>) and (b) an archived solution for the organiser's "
+   "<b>temtwin</b> simulator in <b>solution/</b>, including completed benchmark outputs for 25 public "
+   "specimens (S1–S25). I produced a reproducible deliverable set in <b>output/</b> and archived every "
+   "line of generating code in <b>archive_code/</b>."),
+ P("There are <b>two different code paths</b> in this project, and keeping them separate is the key to "
+   "understanding everything else:"),
+ table(["Path", "What it is", "How it was used here"],
+       [["<b>A. Archived temtwin solution</b><br/>(<i>archive_code/original_solution/</i>)",
+         "The real autonomous agent: reactor-log prior → low-mag survey → targeted high-mag imaging "
+         "→ paired-wall-fringe detector → calibrated CDF update. Ran on the organiser simulator "
+         "(macOS Rust binary).",
+         "Its <b>archived outputs</b> (scores, trace, tubes, NPZ quantiles) are the primary expected "
+         "answers. I recomputed all headline numbers from them and cross-checked against "
+         "<i>summary.txt</i>. It was <b>not re-run</b> — the binary cannot load on Linux."],
+        ["<b>B. Linux synthetic pipeline</b><br/>(top-level <i>agent.py</i> + <i>analysis.py</i>)",
+         "SyntheticScope renders fake TEM frames from known tube diameters; a mask→skeleton→"
+         "distance-transform estimator measures them. Runs anywhere.",
+         "Used for a <b>live end-to-end reproduction</b> with known ground truth (W1 = 0.445 nm). "
+         "Validates the measurement idea, but is <b>not</b> a substitute for the temtwin benchmark."]],
+       [42, 62, 68]),
+ Spacer(1, 3 * mm),
+ callout("The one-sentence story of the results",
+   "The prior already gets mean W1 ≈ 1.70 nm for free. Active imaging only <b>changes 12 of 25 "
+   "specimens</b> (37 confidence-filtered detections); on those it usually helps a lot "
+   "(S15: −2.00 nm, S24: −1.49 nm), occasionally hurts slightly (S23: +0.09, S4: +0.02), and the other "
+   "13 specimens keep the prior unchanged. The mean improvement "
+   "(1.70 → 1.50 nm, −11.9%) is therefore <b>concentrated, not uniform</b> — raising detector recall "
+   "on the untouched specimens is the biggest improvement lever."),
+ Spacer(1, 3 * mm),
+ P("<b>Deliverables.</b> Executed notebook (<i>cnt_3_6_solution.ipynb</i> + HTML export), "
+   "expected-output report (Markdown + HTML), 8 visualisations, machine-readable result tables "
+   "(<i>results_data/*.json/.csv</i>), and the archived code/generator in <i>archive_code/</i> "
+   "(<i>build_solution.py</i> regenerates everything; this PDF is built by <i>build_pdf.py</i>).")]
+
+# ---------------------------------------------------------------- 2 problem
+story += [P("2 &nbsp; The problem and how success is measured", "h1"),
+ P("<b>Task.</b> A CNT sample contains tubes of unknown diameters. Each TEM frame costs instrument "
+   "time (stage motion + exposure). The agent must choose <i>where</i> to look, at <i>what</i> "
+   "magnification/defocus/exposure, and <i>when to stop</i>, so that its estimated diameter "
+   "distribution is as close as possible to the truth, as early as possible."),
+ P("<b>Metric.</b> Distributions are compared with the <b>1-Wasserstein distance (W1)</b>, in nm: "
+   "for two quantile functions Q₁, Q₂, W1 = mean |Q₁(p) − Q₂(p)| over p ∈ (0,1). Intuition: the "
+   "average amount a diameter must move to turn one distribution into the other. Lower is better; "
+   "0 = identical. The notebook computes it with 1000 quantiles "
+   "(<i>archive_code/analysis.py: w1_nm</i>), matching the organiser's NPZ format "
+   "(one 1000-quantile vector per specimen)."),
+ P("<b>Budget.</b> Each imaging policy gets at most <b>12 frames</b> per specimen. Instrument time is "
+   "the other axis: a policy that is accurate but slow loses to one that reaches a similar W1 faster. "
+   "Figure 2 (§5) therefore plots W1 <i>over time</i>, carrying the last estimate forward."),
+ P("<b>Controls.</b> Three policies are compared on identical specimens: <b>prior</b> (reactor log only, "
+   "no frames, 0 s), <b>fixed</b> (pre-set high-mag fields, same detector and calibration), and "
+   "<b>active</b> (survey + targeted imaging). This isolates the value of <i>choosing where to look</i>.")]
+
+# ---------------------------------------------------------------- 3 method A
+story += [P("3 &nbsp; How the archived temtwin agent works (Path A)", "h1"),
+ P("Source: <i>archive_code/original_solution/agent.py</i>, <i>measure.py</i>, <i>prior.py</i> "
+   "(see also <i>solution/README.md</i>). The experiment loop, in pseudocode:"),
+ Paragraph("estimate ← prior(quantiles from reactor log)<br/>"
+           "repeat up to 12 frames:<br/>"
+           "&nbsp;&nbsp;if survey targets queued → image a target at optics chosen from current estimate<br/>"
+           "&nbsp;&nbsp;elif frames remain → low-mag survey frame; nominate ≤2 targets from image strokes<br/>"
+           "&nbsp;&nbsp;else → fixed high-mag field<br/>"
+           "&nbsp;&nbsp;detect tubes (paired-wall fringes) → update CDF (confidence-filtered, calibrated)<br/>"
+           "&nbsp;&nbsp;stop early if the last two successful updates each changed the CDF by &lt; 0.08 nm", S["mono"]),
+ P("<b>3.1 &nbsp; Prior at t = 0 (free accuracy).</b> <i>fit_prior / predict_prior</i> "
+   "(<i>prior.py:33–70</i>) fit a kernel-ridge regression from the 4 reactor-log features "
+   "(catalyst_nm, temperature_C, feed, time_min) to log diameter quantiles, trained on 33 organiser "
+   "training specimens and selected by leave-one-specimen-out error. This alone achieves "
+   "mean W1 ≈ 1.70 nm (training LOO: 1.15 nm) with <b>zero frames and zero seconds</b> — the baseline "
+   "every image must beat."),
+ P("<b>3.2 &nbsp; Choosing optics.</b> <i>choose_optics (agent.py:31–38)</i> picks from three "
+   "pre-set recipes — SURVEY 6 000×, BALANCED 85–120 000×, THIN 170 000×, WIDE 85 000× — based on the "
+   "current estimate's quantiles (thin distributions → higher mag; median &gt; 6 nm → wide; a failed "
+   "frame retries wide). The beam is blanked during stage motion (<i>acquire, agent.py:53–62</i>)."),
+ P("<b>3.3 &nbsp; Survey and targeting.</b> <i>scout_targets (measure.py:140+)</i> rotates the survey "
+   "frame, matches dark line strokes against parallel background, and returns well-separated candidate "
+   "offsets. The agent then centres a target with image shift instead of a slow stage move, and "
+   "measures it at high magnification."),
+ P("<b>3.4 &nbsp; Diameter detector.</b> <i>measure (measure.py:20–125)</i> looks for <b>persistent "
+   "parallel wall fringes</b>: for angles 0–175° (5° steps) and segment lengths 12/24/42 nm it averages "
+   "image profiles along the tube direction, finds peak pairs, and accepts a pair only if both walls "
+   "are strong relative to noise, stable across thirds of the segment, and extendable along the tube. "
+   "Fringe spacing × frame pixel size = diameter (sub-pixel parabolic peak interpolation); the "
+   "contiguous wall segment gives visible length and a <i>length_censored</i> flag if it hits the "
+   "detector edge. Confidence is derived from peak strength."),
+ P("<b>3.5 &nbsp; Calibration and CDF update.</b> A training audit matched detections to simulator "
+   "truth and fitted (i) a <b>wide-tube width correction</b> — offset +1.613 nm ramped in above "
+   "3.5 nm width (<i>correct_width, prior.py:73–74</i>) — and (ii) a <b>confidence floor 0.6</b> and "
+   "prior <b>strength 4.0</b>. <i>update (prior.py:77–100)</i> then blends calibrated detections into "
+   "the prior CDF with per-field influence capped (each field contributes ≈2 effective samples, "
+   "down-weighted for easy-to-see wide/bright tubes) and prior tails retained. Result: training "
+   "LOO W1 improves 1.147 → 0.855 nm. Crucially, <b>acquisition decisions use raw detections; "
+   "calibration is applied only to the reported distribution</b>.")]
+
+# ---------------------------------------------------------------- 4 method B
+story += [P("4 &nbsp; The Linux synthetic pipeline (Path B) — what the notebook actually runs", "h1"),
+ P("The notebook cannot run Path A (macOS binary), so it does two clearly separated things:"),
+ B("<b>Recompute Path A's archived benchmark</b> from <i>solution/results/benchmark/</i> "
+   "(<i>analysis.load_organizer_scores / trace_curves / load_tubes_summary</i>) — deterministic, no simulator needed."),
+ B("<b>Run a live synthetic demo</b> (<i>analysis.run_synthetic_demo</i>): <i>SyntheticScope</i> renders "
+   "384-px frames at 80 000× (FOV ≈ 125 nm, dx ≈ 0.33 nm/px) from a known bimodal truth "
+   "(60×N(1.2,0.15) + 40×N(2.8,0.25) nm, seed 7); <i>safe_measure_frame</i> segments tubes "
+   "(adaptive threshold → skeleton → distance-transform/grey-profile widths, the top-level "
+   "<i>agent.py</i> logic) at seeded random positions until ≥60 tubes or 40 attempts."),
+ P("<b>Bug found and worked around.</b> The top-level <i>agent.measure_frame</i> falls back to a "
+   "Canny+close mask when the primary mask finds &lt;2 tubes. On sparse synthetic frames that mask "
+   "fills the whole frame, and <i>_skeletonize</i> then never terminates (eroding an all-white frame "
+   "stays all-white) — <i>run.py --synthetic</i> hangs. <i>safe_measure_frame (analysis.py:167)</i> "
+   "caps skeleton iterations at 500 and rejects masks covering &gt;45% of the frame. The originals are "
+   "kept unmodified in <i>archive_code/</i> for audit; fixing them properly is improvement P0-1 (§9)."),
+ P("<b>Result:</b> 63 tubes in 37 attempts (20.35 s) — true mean/median 1.809/1.301 nm vs estimated "
+   "1.391/1.302 nm, <b>W1 = 0.445 nm</b>. The median is recovered almost exactly; the mean is biased low "
+   "because the thick (2.8 nm) mode is under-detected/under-width (hollow-wall splitting + pixel "
+   "quantisation at dx ≈ 0.33 nm/px). See Figure 7.")]
+
+# ---------------------------------------------------------------- 5-6 results
+story += [P("5 &nbsp; Benchmark results — reading them correctly", "h1"),
+ table(["Policy", "Mean final W1 (nm)", "Median W1 (nm)", "Mean time (s)", "Detections (trace)"],
+       [[f"<b>{p}</b>", f"{pp[p]['mean_w1_nm']:.4f}", f"{pp[p]['median_w1_nm']:.4f}",
+         f"{trace[p]['mean_time_s']:.2f}", f"{trace[p]['detections']}"] for p in ["active", "fixed", "prior"]],
+       [28, 38, 34, 32, 40] + [0]) if False else
+ table(["Policy", "Mean final W1 (nm)", "Median W1 (nm)", "Mean time (s)", "Detections (trace)"],
+       [[f"<b>{p}</b>", f"{pp[p]['mean_w1_nm']:.4f}", f"{pp[p]['median_w1_nm']:.4f}",
+         f"{trace[p]['mean_time_s']:.2f}", f"{trace[p]['detections']}"] for p in ["active", "fixed", "prior"]],
+       [28, 38, 34, 32, 40]),
+ Spacer(1, 2 * mm),
+ B("<b>Where the gain comes from.</b> Active differs from prior on exactly 12 specimens — the same 12 "
+   "with confidence-filtered detections (37 used of 76 detected; calibration floor applies). Gains: "
+   "S15 −2.00, S24 −1.49, S9/S3 ≈ −0.40, S17 −0.21, S2 −0.18, S25 −0.17, S21 −0.15, S10 −0.10, S5 −0.05 nm; "
+   "losses: S23 +0.09, S4 +0.02 nm. The other <b>13 specimens are identical to the prior</b> (zero gain, zero loss)."),
+ B("<b>Fixed imaging barely helps</b> (only S10 changes; 4 detections, 1 used) yet costs 36.8 s — "
+   "predetermined fields mostly miss usable tubes. Active's survey/targeting is what finds them, and "
+   "it is <i>faster</i> (20.9 s) because it stops early and uses image shift instead of stage moves."),
+ B("<b>Mean vs median.</b> Mean W1 is dominated by stubborn specimens (S9 5.85, S8 4.71, S24 3.93, "
+   "S15 3.75 nm). Median improves 0.825 → 0.767 nm (−7%). Report both; never quote the mean alone."),
+ B("<b>Time profile.</b> Active reaches ≈1.58 nm within ~3 s and ≈1.54 nm by ~11 s; the last gains "
+   "arrive slowly to ~21 s. If your scoring rewards area-under-the-W1-curve, early detections matter "
+   "more than the final value."),
+ B("<b>Detections.</b> Of 80 archived tube rows, 38 passed the confidence floor (37 active + 1 fixed); "
+   "used detections are longer (median visible length 17.9 vs 11.5 nm) and more confident "
+   "(0.82 vs 0.53) — the floor is doing real selection, but likely also discards usable tubes (§9, P1-2).")]
+story += fig("03_policy_summary.png",
+             "Figure 1 — Accuracy vs cost per policy (recomputed from trace.csv; matches archived summary.txt).")
+story += fig("01_wasserstein_vs_time.png",
+             "Figure 2 — Mean W1 over instrument time (last estimate carried forward). Active drops "
+             "within seconds; fixed/prior stay flat. The small early overshoot is real trace data.")
+story += fig("02_per_specimen_w1.png",
+             "Figure 3 — Final W1 per specimen. Most bars are tied (prior retained); differences "
+             "concentrate in S15, S24, S3, S9, S17.")
+story += [P("<b>Distribution-level view.</b> Figure 4 shows the 1000-quantile estimates for the three "
+   "largest gains. Where imaging succeeds it visibly moves the whole quantile function toward the "
+   "truth; where it fails, active ≡ prior by construction (no confident pair → no update).", "body")]
+story += fig("04_diameter_distributions_examples.png",
+             "Figure 4 — Diameter quantile functions (active vs prior) for the largest-gain specimens.")
+story += fig("08_tube_detections.png",
+             "Figure 5 — Archived detections (tubes.csv): calibrated diameter vs visible length, "
+             "colour = confidence. Used-in-distribution points (circles) are the long, confident ones.")
+
+# ---------------------------------------------------------------- 7 synthetic
+story += [P("6 &nbsp; Synthetic demo — what it proves and what it doesn't", "h1"),
+ P("The synthetic run is a <b>pipeline smoke test with known truth</b>: segmentation finds tubes, "
+   "widths are measured in nm via the frame pixel size, and W1 falls from ≈0.55 nm (first 5 tubes) "
+   "to ≈0.32 nm at 23 tubes before drifting up to 0.445 nm at 63 as more biased thick-mode frames "
+   "accumulate (Figure 8). That non-monotonicity is itself informative: <b>more detections ≠ better "
+   "estimate when the detector is biased</b> — calibration (as in Path A) is what fixes bias, and the "
+   "synthetic demo deliberately has none."),
+ P("<b>Acceptable use:</b> regression tests, detector unit tests, teaching the code path.<br/>"
+   "<b>Not acceptable:</b> quoting 0.445 nm as a benchmark score, or tuning thresholds on it — its "
+   "rendering (hard-edged lines, Gaussian defocus blur, no support texture/crowding physics) is far "
+   "simpler than temtwin or real TEM."),
+ table(["", "n", "Mean (nm)", "Median (nm)", "Std (nm)", "Range (nm)"],
+       [["<b>true</b>", "100", "1.809", "1.301", "0.803", "[0.82, 3.18]"],
+        ["<b>estimated</b>", "63", "1.391", "1.302", "0.409", "[0.98, 2.34]"]],
+       [30, 18, 30, 32, 28, 34])]
+story += fig("05_synthetic_frame_and_mask.png",
+             "Figure 6 — One synthetic frame (left) and its tube mask (right) from the notebook demo.")
+story += fig("06_synthetic_true_vs_est.png",
+             "Figure 7 — Synthetic truth vs estimated: the thin mode is recovered (median matches); "
+             "the thick mode is under-represented → low mean, W1 = 0.445 nm.")
+story += fig("07_synthetic_w1_convergence.png",
+             "Figure 8 — Synthetic W1 vs cumulative tubes/time. Early samples are noisy; late drift "
+             "reflects detector bias, not variance — calibration is the missing piece here.")
+
+# ---------------------------------------------------------------- 8 code map
+story += [P("7 &nbsp; Code map — where to look for what (30-minute tour)", "h1"),
+ table(["Read in order", "File : function", "Question it answers"],
+       [["1", "<i>archive_code/original_solution/README.md</i>", "What was claimed, how it was validated, what are the caveats?"],
+        ["2", "<i>original_solution/agent.py : experiment</i>", "What does the agent do at each frame? When does it stop?"],
+        ["3", "<i>original_solution/measure.py : measure, scout_targets</i>", "How is a diameter extracted from pixels? What is confidence?"],
+        ["4", "<i>original_solution/prior.py : fit_prior, update, correct_width</i>", "Where does the t=0 estimate come from? How are images blended in?"],
+        ["5", "<i>archive_code/analysis.py : load_*, trace_curves, run_synthetic_demo, make_plots</i>", "How were the notebook's numbers/plots recomputed?"],
+        ["6", "<i>archive_code/build_solution.py : build_notebook → execute → write_report</i>", "How is the notebook/report generated and kept in sync?"],
+        ["7", "<i>agent.py : measure_frame</i> (top level)", "Why does the Linux synthetic runner hang, and where is the fix needed?"]],
+       [22, 68, 82]),
+ Spacer(1, 3 * mm),
+ P("<b>Reproduce everything.</b>", "h3"),
+ Paragraph("python3 archive_code/build_solution.py &nbsp;&nbsp;# notebook + HTML + report + plots + tables<br/>"
+           "python3 archive_code/build_pdf.py &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# this PDF<br/>"
+           "# original simulator (needs Rust temtwin build, supported OS):<br/>"
+           "solution/run.sh --samples S4 S8 S15 --frames 12 --pixels 384 --policies active fixed prior \\<br/>"
+           "&nbsp;&nbsp;--calibration results/calibration.json --out results/check", S["mono"]),
+ P("<b>Data flow.</b> <i>organizer_scores.txt + trace.csv + tubes.csv + *.npz</i> → <i>analysis.py</i> "
+   "→ <i>results_data/*.json/.csv</i> → notebook tables + <i>visualisations/*.png</i> → "
+   "<i>EXPECTED_OUTPUT_REPORT.md/.html</i> and this PDF. If a number changes, it changes everywhere "
+   "because everything downstream reads the same JSONs — keep it that way.")]
+
+# ---------------------------------------------------------------- 8 limitations
+story += [P("8 &nbsp; Limitations and risks (honest list)", "h1"),
+ B("<b>Not re-run on temtwin.</b> The headline benchmark is archived output, recomputed and cross-checked, "
+   "but I could not execute the simulator on this Linux machine (macOS binary). Any code change to Path A "
+   "is currently <b>untestable end-to-end</b> here — fixing that is prerequisite P0."),
+ B("<b>13/25 specimens untouched.</b> No confident detections → prior retained. This is safe but wasteful: "
+   "half the sample set gets zero benefit from imaging."),
+ B("<b>Detector bias.</b> Wide tubes are systematically mis-measured (hence the +1.613 nm correction fitted "
+   "on only 13 specimens / 82 matches); crowding and faint fringes cause misses; lengths are visible "
+   "segments only (censored at edges), not true contour lengths."),
+ B("<b>Small calibration set.</b> Offset, floor and strength were selected on training specimens; transfer to "
+   "the encrypted final set is unverified. S4/S23 got worse — the update can hurt when detections are few/biased."),
+ B("<b>Policy is heuristic.</b> Optics choice (quantile thresholds), survey spacing, retry rules and the "
+   "0.08 nm stopping rule are hand-tuned constants, not optimised against W1-per-second."),
+ B("<b>Synthetic ≠ simulator ≠ real TEM.</b> Each layer of realism (support film, bundles, drift, dose "
+   "damage, detector PSF) can move the optimal thresholds. Tune on training specimens, validate on held-out ones."),
+ B("<b>Engineering debt.</b> Broken <i>solution/.venv</i> symlink (macOS path), unpinned dependencies "
+   "(matplotlib/IPython version clash hit during the build), no tests, notebook-as-source-of-truth.")]
+
+# ---------------------------------------------------------------- 9 roadmap
+story += [P("9 &nbsp; Improvement roadmap — prioritised, with first experiments", "h1"),
+ P("Priority = (expected W1 gain) ÷ (effort + risk). <b>P0</b> makes results trustworthy/reproducible; "
+   "<b>P1</b> is where the W1 points are; <b>P2</b> is valuable afterwards. Every item lists the exact "
+   "first experiment and the metric that decides keep/kill."),
+ table(["#", "Improvement", "Evidence / why", "First experiment → success metric"],
+       [["<b>P0-1</b>", "<b>Fix the skeleton hang properly</b> in top-level <i>agent.py</i>: reject "
+        "near-full masks before the Canny fallback, cap <i>_skeletonize</i> iterations, merge "
+        "<i>safe_measure_frame</i> back (delete the notebook workaround).",
+        "<i>run.py --synthetic</i> hangs today; the fix exists but only in <i>analysis.py</i>.",
+        "Add regression tests (all-white mask, sparse frame, full synthetic run &lt;60 s). "
+        "<b>Metric:</b> synthetic runner completes; W1 unchanged (±0.02 nm)."],
+        ["<b>P0-2</b>", "<b>Make Path A runnable on Linux/CI:</b> build <i>temtwin</i> from "
+        "<i>tem_sim</i> source (Rust), replace broken <i>.venv</i>, pin deps "
+        "(<i>requirements.lock</i>), one-command benchmark script with seed/config/hash logged.",
+        "macOS binary + broken venv + unpinned deps block all validation.",
+        "Clean-env run of 3 specimens × 3 policies. <b>Metric:</b> reproduces archived "
+        "<i>summary.txt</i> within tolerance; CI green."],
+        ["<b>P0-3</b>", "<b>Schema/consistency tests</b> for NPZ (1000 monotonic quantiles), "
+        "trace (carry-forward, final = organiser score), tubes (used = confidence ≥ floor).",
+        "Silent data drift would invalidate every downstream table/plot.",
+        "pytest over <i>solution/results/</i>. <b>Metric:</b> tests fail loudly on corrupted copies."],
+        ["<b>P1-1</b>", "<b>Raise detector recall on untouched specimens</b> (13/25 unchanged): "
+        "per-specimen failure taxonomy (crowding? faint? too wide/thin? defocus?), then adaptive "
+        "multi-defocus bracketing + a guarded segmentation fallback detector.",
+        "Biggest lever: half the specimens get zero gain; S7/S8/S9/S15/S16 remain W1 &gt; 3.7 nm.",
+        "Audit zero-detection specimens frame-by-frame; try ±defocus pairs. <b>Metric:</b> "
+        "≥5 newly-changed specimens with mean gain &gt;0 and no specimen worse by &gt;0.1 nm (LOSO-CV)."],
+        ["<b>P1-2</b>", "<b>Calibrate confidence properly:</b> reliability curves by "
+        "(diameter, length, crowding, defocus); learn floor/strength per regime instead of global 0.6/4.0.",
+        "Only 37/76 active detections used; S4/S23 got worse — selection is blunt.",
+        "Fit isotonic/Platt scaling on training audit (<i>training_audit.csv</i>), LOSO-CV. "
+        "<b>Metric:</b> updated LOO W1 &lt; 0.855 nm (current) with fewer regressions."],
+        ["<b>P1-3</b>", "<b>Bias model beyond a single offset:</b> correct width as a function of "
+        "apparent width, confidence, pixel size and defocus (monotone spline/GBM), with per-tube uncertainty.",
+        "+1.613 nm ramp fitted on 82 matches is fragile; synthetic demo shows mode-dependent bias.",
+        "Nested LOSO-CV vs current ramp. <b>Metric:</b> lower W1 <i>and</i> flatter residual-vs-width curve."],
+        ["<b>P1-4</b>", "<b>Value-of-information acquisition:</b> score each candidate field by "
+        "expected W1 reduction per second (posterior uncertainty × detection probability ÷ "
+        "travel+exposure); replace fixed survey spacing and 0.08 nm stopping rule.",
+        "Heuristic policy stops/retries by rules of thumb; area-under-curve rewards early gains.",
+        "Offline simulator sweep vs current policy, same 12-frame budget. <b>Metric:</b> "
+        "area-under-W1-curve ↓ ≥10% at equal-or-better final W1."],
+        ["<b>P1-5</b>", "<b>Stronger, uncertainty-aware prior:</b> quantile GBM / GP on reactor "
+        "features with predictive intervals; blend prior weight by its own uncertainty per specimen.",
+        "Prior sets the floor for 13/25 specimens and the tails for all; LOO 1.15 nm has headroom.",
+        "Nested CV on 33 training specimens only. <b>Metric:</b> prior-only LOO W1 &lt; 1.15 nm "
+        "without hurting updated (post-image) estimates."],
+        ["<b>P2-1</b>", "<b>Use tem_cnt_data images</b> (20–80/sample) to pretrain/validate the "
+        "detector; synthetic augmentation (defocus, dose noise, overlap, support texture).",
+        "Simulator-only tuning risks sim-to-real gap; real frames are the only ground truth for style.",
+        "Detector evaluated on held-out real frames. <b>Metric:</b> precision/recall at fixed "
+        "diameter error vs rule-based detector."],
+        ["<b>P2-2</b>", "<b>Model length censoring:</b> treat visible lengths as censored "
+        "observations (survival/Kaplan–Meier) if a length distribution is ever required.",
+        "Raw visible lengths truncate at edges/overlaps — naive stats are biased short.",
+        "Compare censored vs naive estimates on simulator truth. <b>Metric:</b> length-W1 ↓."],
+        ["<b>P2-3</b>", "<b>Refactor:</b> split simulator agent / measurement / prior / evaluation "
+        "into a package; config dataclass; structured logging; notebook becomes presentation only.",
+        "Notebook-as-source + duplicated agent copies invite drift (already happened, §4).",
+        "Importable package + tests; notebook reads packaged results. <b>Metric:</b> clean rebuild "
+        "from one command, identical tables."]],
+       [13, 52, 48, 59]),
+ Spacer(1, 3 * mm),
+ P("<b>Suggested first two weeks.</b>", "h3"),
+ B("<b>Days 1–3 (P0):</b> fix <i>agent.py</i> hang + tests; pin environment; get <i>temtwin</i> building on Linux/CI; "
+   "one-command 3-specimen reproduction."),
+ B("<b>Days 4–8 (P1-1/P1-2):</b> failure taxonomy on the 13 untouched + 2 regressed specimens; reliability "
+   "curves; try defocus bracketing behind a flag. Decide by LOSO-CV, not public-test scores."),
+ B("<b>Days 9–14 (P1-3/P1-4):</b> richer bias model; VOI scoring in shadow mode (log what it <i>would</i> pick "
+   "vs what the heuristic picks), then A/B in the simulator."),
+ P("<b>Guardrails.</b> Tune only on training specimens / LOSO-CV; pre-register the primary metric "
+   "(mean final W1 <i>and</i> area-under-curve, paired bootstrap CI over specimens); never accept a change "
+   "that improves the mean by worsening ≥3 specimens by &gt;0.1 nm without an explicit decision record.")]
+
+# ---------------------------------------------------------------- 10 stats
+story += [P("10 &nbsp; How to evaluate improvements rigorously", "h1"),
+ B("<b>Paired comparisons.</b> Same specimens, same seeds, same frame budget. Report per-specimen ΔW1, "
+   "not just means — the current mean gain comes from 10 improving specimens, so a paired bootstrap "
+   "(resample specimens) CI is mandatory before claiming any improvement."),
+ B("<b>Two numbers, always:</b> final W1 (accuracy) and time-averaged W1 / area-under-curve (speed). "
+   "A policy can win one and lose the other."),
+ B("<b>Worst-case watch:</b> track max W1 and the count of specimens worsened &gt;0.1 nm. Median and mean "
+   "can both improve while a subgroup silently regresses (cf. S4/S23)."),
+ B("<b>Hold-out discipline:</b> the 25 public specimens are a <i>test</i> set once code is tuned on them. "
+   "Use the 33 training specimens + LOSO-CV for decisions; touch the public 25 only to report.")]
+
+# ---------------------------------------------------------------- appendix
+story += [P("Appendix A &nbsp; Per-specimen final W1 (nm) — organiser scores", "h1"),
+ table(["Specimen", "Active", "Fixed", "Prior", "Active gain vs prior"],
+       [[s, f"{bench['per_specimen'][s]['active']:.3f}", f"{bench['per_specimen'][s]['fixed']:.3f}",
+         f"{bench['per_specimen'][s]['prior']:.3f}",
+         f"{bench['per_specimen'][s]['active_improvement_vs_prior_nm']:+.3f}"] for s in bench["samples"]],
+       [30, 35, 35, 35, 37]),
+ P("Appendix B &nbsp; Glossary", "h1"),
+ B("<b>W1</b> — 1-Wasserstein distance between estimated and true diameter distributions (nm, lower better)."),
+ B("<b>Prior</b> — reactor-log-only prediction from the 33 training specimens; the free baseline."),
+ B("<b>Paired-wall fringe</b> — the two parallel wall images of a hollow CNT; their spacing is the diameter."),
+ B("<b>Confidence floor / strength</b> — detections below 0.6 confidence are discarded; strength 4.0 sets prior pseudo-count in the CDF blend."),
+ B("<b>Censored length</b> — visible tube segment cut off by the detector edge; a lower bound, not the full length."),
+ B("<b>LOSO-CV</b> — leave-one-specimen-out cross-validation (tune without the specimen you score)."),
+ P("Appendix C &nbsp; Reproduction checklist", "h1"),
+ B("<i>python3 archive_code/build_solution.py</i> → notebook/HTML/report/plots/tables in <i>output/</i>."),
+ B("<i>python3 archive_code/build_pdf.py</i> → this PDF (needs reportlab + Pillow)."),
+ B("Simulator agent: <i>solution/run.sh</i> with a Rust-built <i>temtwin</i> (see §9 P0-2) — not runnable from the archived macOS binary on Linux."),
+ B("Key inputs: <i>solution/results/benchmark/{organizer_scores.txt, trace.csv, tubes.csv, *.npz}</i>, "
+   "<i>solution/results/calibration.json</i>, <i>solution/results/training_audit.csv</i>.")]
+
+doc = SimpleDocTemplate(str(PDF), pagesize=A4,
+                        leftMargin=15 * mm, rightMargin=15 * mm,
+                        topMargin=14 * mm, bottomMargin=16 * mm,
+                        title="CNT 3.6 — Explanation and Improvement Guide",
+                        author="cnt_agent solution")
+doc.build(story, onFirstPage=footer, onLaterPages=footer)
+print("wrote", PDF, f"({PDF.stat().st_size/1024:.0f} KiB)")

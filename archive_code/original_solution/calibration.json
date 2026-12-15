@@ -1,0 +1,9 @@
+{
+  "strength": 4.0,
+  "offset_nm": 1.612818303934044,
+  "confidence_floor": 0.6,
+  "training_prior_loo_nm": 1.1467022208303765,
+  "training_updated_loo_nm": 0.8550106778604721,
+  "offset_specimens": 13,
+  "offset_matches": 82
+}

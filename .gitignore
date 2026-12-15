@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Local environments and editor/IDE state
+.venv/
+.idea/
+.vscode/
+
+# OS metadata
+.DS_Store
+
+# Local simulator runtime (platform-specific binary; build from tem_sim source)
+solution/.runtime/
+
+# Local generated checks (canonical generated outputs live in output/)
+results/check/
+results/reproduction/

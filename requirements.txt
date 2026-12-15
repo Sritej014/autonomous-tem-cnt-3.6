@@ -1,0 +1,19 @@
+# Core numerical / imaging stack
+numpy
+scipy
+matplotlib
+opencv-python
+Pillow
+
+# Notebook generation and execution
+nbformat
+nbconvert
+ipykernel
+jupyter
+
+# Report generation
+Markdown
+reportlab
+
+# Python <3.11 TOML parsing for the original prior module
+tomli; python_version < "3.11"

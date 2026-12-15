@@ -1,0 +1,23 @@
+{
+  "active": {
+    "initial_nm": 1.7008628245024011,
+    "final_nm": 1.4999925293538978,
+    "mean_time_s": 20.864,
+    "detections": 76,
+    "time_avg_nm": 1.5345262182455666
+  },
+  "fixed": {
+    "initial_nm": 1.7008628245024011,
+    "final_nm": 1.6975240892245536,
+    "mean_time_s": 36.800000000000026,
+    "detections": 4,
+    "time_avg_nm": 1.6979583962525662
+  },
+  "prior": {
+    "initial_nm": 1.7008628245024011,
+    "final_nm": 1.7008628245024011,
+    "mean_time_s": 0.0,
+    "detections": 0,
+    "time_avg_nm": 1.7008628245024016
+  }
+}

@@ -1,0 +1,5 @@
+25 matched specimens
+policy     initial_nm  final_nm  mean_time_s   detections  time_avg_nm
+active         1.7009    1.5000        20.86           76       1.5345
+fixed          1.7009    1.6975        36.80            4       1.6980
+prior          1.7009    1.7009         0.00            0       1.7009
