@@ -2,7 +2,7 @@
   "strength": 4.0,
   "offset_nm": 1.612818303934044,
   "confidence_floor": 0.6,
-  "note": "Experimental physics calibration. Relative CTF mode: at the reference defocus (-42 nm, BALANCED) the CTF correction is zero and the legacy empirical offset above is retained, so this file changes only non-reference defocus widths plus visibility weighting. Switch ctf.mode to absolute (and refit offset) only after validating the forward model on the training audit.",
+  "note": "Experimental physics calibration. Relative CTF mode: at the reference defocus (-42 nm, BALANCED) the CTF correction is zero and the legacy empirical offset above is retained, so this file changes only non-reference defocus widths plus visibility weighting. Switch ctf.mode to absolute (and refit offset) only after validating the forward model on the training audit. CDF weighting uses the Hajek/Horvitz-Thompson form (see docs/PHYSICS.md).",
   "physics": {
     "use_physics_widths": true,
     "length_bias": false,
@@ -22,6 +22,9 @@
       "pixel_penalty": 1.4,
       "dose_weight": 0.25,
       "reference_exposure_s": 1.5
-    }
+    },
+    "weighting": "hajek",
+    "min_ess_fraction": 0.5,
+    "field_mass_cap": 2.0
   }
 }

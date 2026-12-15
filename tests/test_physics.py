@@ -112,3 +112,56 @@ def test_measure_records_physics_fields():
     # Legacy call without optics/physics still works and reports apparent width.
     legacy = measure(_synthetic_tube_frame(), 0.15)
     assert legacy and legacy[0].physics_diameter_nm == legacy[0].diameter_nm
+
+
+def test_analytic_fringe_shift_and_fresnel_scale():
+    assert P.fresnel_length_nm(-77.5437) < 0.01  # zero at Scherzer defocus
+    assert P.fresnel_length_nm(-42.0) > P.fresnel_length_nm(-65.0) > 0
+    # Paired-fringe overlap shift decays with diameter (PSF is ~0.3 nm wide).
+    shifts = [abs(P.analytic_fringe_shift_nm(d, -42.0)) for d in (1.0, 2.0, 8.0)]
+    assert shifts[0] > shifts[2]
+    assert all(np.isfinite(s) for s in shifts)
+
+
+def test_fit_width_bias_model_recovers_synthetic_bias():
+    rng = np.random.default_rng(0)
+    true_d = rng.uniform(1.0, 12.0, 300)
+    defs = rng.choice([-65.0, -42.0, -28.0], size=300)
+    # Synthetic bias: constant geometry -0.5 nm plus a wide-tube ramp.
+    bias = -0.5 - 1.6 * np.clip((true_d - 3.5) / 2.0, 0.0, 1.0)
+    apparent = true_d + bias + rng.normal(0, 0.02, 300)
+    fit = P.fit_width_bias_model(true_d, apparent, defs)
+    assert fit["n"] == 300
+    assert fit["rmse_nm"] < 0.1
+    assert set(fit["feature_names"]) == {
+        "intercept", "wide_ramp", "analytic_fringe_shift", "fresnel_exp_decay"}
+    model = P.FittedWidthBiasModel.from_fit(fit)
+    # Bias at true=7.1 nm is -0.5-1.6 = -2.1 nm, so apparent 5.0 -> true 7.1.
+    assert abs(model.physical_diameter(5.0, -42.0) - 7.1) < 0.35
+
+
+def test_ess_clipping_bounds_weight_collapse():
+    from prior import clip_weights_for_ess, effective_sample_size
+    w = np.array([100.0, 1.0, 1.0, 1.0, 1.0])
+    clipped, was = clip_weights_for_ess(w, min_ess_fraction=0.5)
+    assert was
+    assert effective_sample_size(clipped) >= 0.5 * len(w) - 1e-9
+    assert clipped.max() < w.max()
+
+
+def test_hajek_update_and_diagnostics():
+    from prior import update
+    prior = np.linspace(0.5, 5.0, 1000)
+    # One field with a faint thin tube and an easy wide tube (equal confidence).
+    field = [_stub(1.0, 1.2), _stub(8.0, 8.2)]
+    # Isolate the visibility effect: same Hajek form, with and without 1/p.
+    plain, _ = update(prior, [field], strength=4.0, offset_nm=0.0, confidence_floor=0.0,
+                      use_physics_widths=True, weighting="hajek", diagnostics=True)
+    hajek, diag = update(prior, [field], strength=4.0, offset_nm=0.0, confidence_floor=0.0,
+                         use_physics_widths=True, visibility_model=VisibilityModel(),
+                         weighting="hajek", diagnostics=True, min_ess_fraction=0.5)
+    assert hajek.mean() < plain.mean()
+    assert diag["n_accepted"] == 2 and diag["weighting"] == "hajek"
+    assert diag["total_observation_mass"] <= 2.0 + 1e-9
+    assert diag["ess"] > 0 and diag["max_weight_share"] <= 1.0
+    assert len(diag["ess_per_field"]) == 1

@@ -76,28 +76,81 @@ def correct_width(widths, offset_nm):
     return widths + offset_nm * np.clip((widths - 3.5) / 2.0, 0.0, 1.0)
 
 
+def effective_sample_size(weights) -> float:
+    """(Σw)²/Σw² — effective number of equally-weighted samples."""
+    w = np.asarray([float(v) for v in weights], dtype=float)
+    w = w[np.isfinite(w) & (w > 0)]
+    if w.size == 0:
+        return 0.0
+    return float(w.sum() ** 2 / np.sum(w ** 2))
+
+
+def clip_weights_for_ess(weights, min_ess_fraction: float = 0.5):
+    """Clip the largest weights just enough that ESS ≥ fraction × n.
+
+    Inverse-probability weights can explode for very faint tubes.  Rather
+    than a fixed cap, this finds (by bisection on the cap) the gentlest
+    clipping that keeps the effective sample size at the requested
+    fraction of the nominal count.  Returns (clipped_weights, was_clipped).
+    """
+    w = np.asarray(weights, dtype=float)
+    if w.size <= 1:
+        return w.copy(), False
+    target = min(float(w.size), max(1.0, float(min_ess_fraction) * w.size))
+    if effective_sample_size(w) >= target:
+        return w.copy(), False
+    lo, hi = float(np.min(w)), float(np.max(w))
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        if effective_sample_size(np.minimum(w, mid)) >= target:
+            lo = mid
+        else:
+            hi = mid
+    clipped = np.minimum(w, lo)
+    return clipped, bool(np.any(clipped < w - 1e-12))
+
+
 def update(prior, observations, strength=16.0, offset_nm=0.0, confidence_floor=0.0,
            use_physics_widths=False, visibility_model=None, length_bias=False,
-           max_visibility_weight=4.0):
+           max_visibility_weight=4.0, weighting="legacy", diagnostics=False,
+           min_ess_fraction: float = 0.5, field_mass_cap: float = 2.0):
     """Update an empirical CDF, capping each field's influence and retaining prior tails.
 
     Physics options (all off by default, preserving legacy behaviour):
     ``use_physics_widths`` uses each tube's CTF-corrected
     ``physics_diameter_nm`` (when present) before the legacy width ramp;
     ``visibility_model`` (a VisibilityModel, or True for the default model)
-    applies clipped inverse-detection-probability weights so faint thin
-    tubes are not drowned out by easy-to-see wide tubes; ``length_bias``
-    applies a bounded inverse-visible-length weight to non-censored tubes.
+    applies inverse-detection-probability weights so faint thin tubes are
+    not drowned out by easy-to-see wide tubes; ``length_bias`` applies a
+    bounded inverse-visible-length weight to non-censored tubes.
+
+    ``weighting="legacy"`` reproduces the original multiplicative factors.
+    ``weighting="hajek"`` is the survey-statistics form: each tube's mass is
+    ``confidence / inclusion_probability`` (Horvitz–Thompson), clipped only
+    enough to keep the per-field effective sample size at
+    ``min_ess_fraction`` of its count, then rescaled so a field contributes
+    at most ``field_mass_cap`` total mass (Hájek self-normalisation against
+    the prior mass ``strength``).  With ``diagnostics=True`` returns
+    ``(quantiles, diagnostics_dict)`` including ESS and weight shares, so
+    silent weight collapse is detectable instead of invisible.
     """
+    empty_diag = {"n_accepted": 0, "ess": 0.0, "ess_per_field": [],
+                  "field_masses": [], "max_weight_share": 0.0,
+                  "clipped_fraction": 0.0, "total_observation_mass": 0.0,
+                  "weighting": weighting}
     if not observations:
-        return prior.copy()
-    d, weights = [], []
+        return (prior.copy(), empty_diag) if diagnostics else prior.copy()
+    model = None
+    if visibility_model is not None:
+        model = DEFAULT_VISIBILITY_MODEL if visibility_model is True else visibility_model
+
+    # First pass: accepted tubes and (physics-corrected) widths per field.
+    fields = []
+    all_lengths = []
     for field in observations:
         accepted = [item for item in field if item.confidence >= confidence_floor]
         if not accepted:
             continue
-        scores = np.array([item.confidence for item in accepted])
-        # Bright, wide tubes are easier to detect. Keep this correction bounded.
         if use_physics_widths:
             widths = np.array([
                 getattr(item, "physics_diameter_nm", 0.0) or item.diameter_nm
@@ -105,35 +158,89 @@ def update(prior, observations, strength=16.0, offset_nm=0.0, confidence_floor=0
         else:
             widths = np.array([item.diameter_nm for item in accepted])
         widths = correct_width(widths, offset_nm)
-        score = scores * np.clip(np.sqrt(2.0 / widths), 0.5, 1.5)
-        if visibility_model is not None:
-            model = DEFAULT_VISIBILITY_MODEL if visibility_model is True else visibility_model
-            factors = []
-            for item, width in zip(accepted, widths):
-                p = model.probability(
-                    float(width),
-                    float(getattr(item, "pixel_nm", 0.0) or 0.0),
-                    getattr(item, "exposure_s", None) or None)
-                p_ref = model.reference_probability(
-                    float(getattr(item, "pixel_nm", 0.0) or 0.0),
-                    getattr(item, "exposure_s", None) or None)
-                factors.append(np.clip(p_ref / max(p, 1e-9), 0.5, max_visibility_weight))
-            score = score * np.array(factors)
+        fields.append((accepted, widths))
         if length_bias:
-            lengths = np.array([item.visible_length_nm for item in accepted], dtype=float)
-            usable = [float(v) for v, item in zip(lengths, accepted)
-                      if v > 0 and not getattr(item, "length_censored", False)]
-            ref_len = float(np.median(usable)) if usable else 0.0
-            score = score * np.array([
-                length_bias_weight(float(v), bool(getattr(item, "length_censored", False)), ref_len)
-                for v, item in zip(lengths, accepted)])
-        score /= max(1.0, score.sum() / 2.0)
+            all_lengths.extend(float(item.visible_length_nm) for item in accepted
+                               if item.visible_length_nm > 0
+                               and not getattr(item, "length_censored", False))
+    if not fields:
+        return (prior.copy(), empty_diag) if diagnostics else prior.copy()
+    global_ref_len = float(np.median(all_lengths)) if all_lengths else 0.0
+
+    d, weights = [], []
+    ess_per_field, field_masses = [], []
+    n_clipped = n_total = 0
+    for accepted, widths in fields:
+        scores = np.array([item.confidence for item in accepted], dtype=float)
+        if weighting == "hajek":
+            # Horvitz-Thompson design weights: quality / inclusion probability.
+            inv = np.ones(len(accepted))
+            if model is not None:
+                for i, (item, width) in enumerate(zip(accepted, widths)):
+                    p = model.probability(
+                        float(width),
+                        float(getattr(item, "pixel_nm", 0.0) or 0.0),
+                        getattr(item, "exposure_s", None) or None)
+                    inv[i] *= 1.0 / max(float(p), 1e-9)
+            if length_bias:
+                inv = inv * np.array([
+                    length_bias_weight(float(item.visible_length_nm),
+                                       bool(getattr(item, "length_censored", False)),
+                                       global_ref_len)
+                    for item in accepted])
+            score = scores * inv
+            before = score.copy()
+            score, _was_clipped = clip_weights_for_ess(score, min_ess_fraction)
+            n_clipped += int(np.sum(score < before - 1e-12))
+            n_total += len(accepted)
+            total = score.sum()
+            if total > field_mass_cap:
+                score = score * (field_mass_cap / total)
+        else:
+            # Legacy multiplicative factors (unchanged archived behaviour).
+            score = scores * np.clip(np.sqrt(2.0 / widths), 0.5, 1.5)
+            if model is not None:
+                factors = []
+                for item, width in zip(accepted, widths):
+                    p = model.probability(
+                        float(width),
+                        float(getattr(item, "pixel_nm", 0.0) or 0.0),
+                        getattr(item, "exposure_s", None) or None)
+                    p_ref = model.reference_probability(
+                        float(getattr(item, "pixel_nm", 0.0) or 0.0),
+                        getattr(item, "exposure_s", None) or None)
+                    factors.append(np.clip(p_ref / max(p, 1e-9), 0.5, max_visibility_weight))
+                score = score * np.array(factors)
+            if length_bias:
+                lengths = np.array([item.visible_length_nm for item in accepted], dtype=float)
+                usable = [float(v) for v, item in zip(lengths, accepted)
+                          if v > 0 and not getattr(item, "length_censored", False)]
+                ref_len = float(np.median(usable)) if usable else 0.0
+                score = score * np.array([
+                    length_bias_weight(float(v), bool(getattr(item, "length_censored", False)), ref_len)
+                    for v, item in zip(lengths, accepted)])
+            score = score / max(1.0, score.sum() / field_mass_cap)
+            n_total += len(accepted)
+        ess_per_field.append(effective_sample_size(score))
+        field_masses.append(float(score.sum()))
         weights.extend(score)
         d.extend(widths)
-    if not d:
-        return prior.copy()
     values = np.r_[prior, d]
     mass = np.r_[np.full(len(prior), strength / len(prior)), weights]
     order = np.argsort(values)
     cdf = (np.cumsum(mass[order]) - mass[order] / 2) / mass.sum()
-    return np.interp(QUANTILES, cdf, values[order])
+    quantiles = np.interp(QUANTILES, cdf, values[order])
+    if not diagnostics:
+        return quantiles
+    w = np.asarray(weights, dtype=float)
+    diag = {
+        "n_accepted": int(len(w)),
+        "ess": effective_sample_size(w),
+        "ess_per_field": [float(v) for v in ess_per_field],
+        "field_masses": field_masses,
+        "max_weight_share": float(w.max() / w.sum()) if w.size and w.sum() > 0 else 0.0,
+        "clipped_fraction": float(n_clipped / n_total) if n_total else 0.0,
+        "total_observation_mass": float(w.sum()),
+        "weighting": weighting,
+    }
+    return quantiles, diag

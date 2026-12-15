@@ -106,6 +106,154 @@ def ctf(q_per_nm, defocus_nm: float, cs_mm: float = DEFAULT_CS_MM,
     return np.sin(aberration_phase(q_per_nm, defocus_nm, cs_mm, voltage_v))
 
 
+def fresnel_length_nm(defocus_nm: float, cs_mm: float = DEFAULT_CS_MM,
+                      voltage_v: float = DEFAULT_VOLTAGE_V) -> float:
+    """Fresnel fringe scale sqrt(lambda*|df - df_Scherzer|) in nm.
+
+    This is the characteristic width over which defocus-driven Fresnel
+    oscillations redistribute intensity near an edge.  It is a *scale*,
+    not by itself a signed fringe displacement: the signed shift also
+    depends on the sign/phase of the CTF over the detector's passband
+    (see ``analytic_fringe_shift_nm``).
+    """
+    lam = electron_wavelength_nm(voltage_v)
+    return float(np.sqrt(lam * abs(float(defocus_nm)
+                                   - scherzer_defocus_nm(cs_mm, voltage_v))))
+
+
+def analytic_fringe_shift_nm(true_diameter_nm: float, defocus_nm: float,
+                             cs_mm: float = DEFAULT_CS_MM,
+                             voltage_v: float = DEFAULT_VOLTAGE_V,
+                             pixel_nm: float = 0.235,
+                             envelope_q_per_nm: float = 3.0) -> float:
+    """First-order paired-fringe peak shift (apparent - true, nm).
+
+    Derivation: model each wall as a narrow phase line convolved with the
+    (symmetric) weak-phase PSF h(x) — the inverse transform of
+    sin(chi(q)) * envelope * detector DoG response.  Two walls at ±d/2
+    give a profile h(x-d/2)+h(x+d/2); linearising the peak condition
+    p'(a+delta)=0 about a=d/2 gives delta = -h'(d)/h''(0), and the
+    apparent spacing changes by 2*delta.
+
+    The result decays rapidly with d (the PSF is only ~0.3 nm wide), so
+    for d >> PSF width this term is tiny: the large, roughly constant
+    bias seen in the full projected-shell forward model is geometric
+    (fringe peaks track the inner edge of the projected shell, smoothed
+    by the detector), while the CTF/Fresnel term dominates the
+    *variation* with defocus and the behaviour of sub-2 nm tubes whose
+    wall profiles overlap.  That decomposition is exactly what
+    ``fit_width_bias_model`` exploits.
+    """
+    d = float(true_diameter_nm)
+    if d <= 0:
+        return 0.0
+    q_max = float(envelope_q_per_nm)
+    if pixel_nm and float(pixel_nm) > 0:
+        q_max = min(q_max, 0.5 / float(pixel_nm) + 1.0)
+    q = np.linspace(0.0, q_max, 2001)
+    chi = aberration_phase(q, float(defocus_nm), cs_mm, voltage_v)
+    dog = (np.exp(-2.0 * np.pi**2 * 0.105**2 * q**2)
+           - np.exp(-2.0 * np.pi**2 * 0.8**2 * q**2))
+    kernel = np.sin(chi) * np.exp(-0.5 * (q / envelope_q_per_nm) ** 4) * dog
+    trapz = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+    h_prime_d = -trapz(kernel * (2.0 * np.pi * q) * np.sin(2.0 * np.pi * q * d), q)
+    h_double_prime_0 = -trapz(kernel * (2.0 * np.pi * q) ** 2, q)
+    if h_double_prime_0 == 0:
+        return 0.0
+    return float(2.0 * (-h_prime_d / h_double_prime_0))
+
+
+def _width_bias_features(diameters_nm, defocus_nm, cs_mm=DEFAULT_CS_MM,
+                         voltage_v=DEFAULT_VOLTAGE_V, pixel_nm=0.235):
+    """Design matrix [1, ramp(d), analytic_shift(d,df), fresnel*exp(-d/2)]."""
+    d = np.asarray(diameters_nm, dtype=float)
+    df = np.asarray(defocus_nm, dtype=float)
+    if df.ndim == 0:
+        df = np.full(d.shape, float(df))
+    ramp = np.clip((d - 3.5) / 2.0, 0.0, 1.0)
+    shift = np.array([analytic_fringe_shift_nm(di, float(f), cs_mm, voltage_v, pixel_nm)
+                      for di, f in zip(d.ravel(), df.ravel())]).reshape(d.shape)
+    fres = np.array([fresnel_length_nm(float(f), cs_mm, voltage_v) for f in df.ravel()]).reshape(d.shape)
+    return np.column_stack([np.ones(d.size), ramp.ravel(), shift.ravel(),
+                            (fres * np.exp(-d / 2.0)).ravel()])
+
+
+def fit_width_bias_model(true_diameters_nm, apparent_diameters_nm, defocus_nm,
+                         cs_mm: float = DEFAULT_CS_MM,
+                         voltage_v: float = DEFAULT_VOLTAGE_V,
+                         pixel_nm: float = 0.235) -> dict:
+    """Least-squares fit of apparent-true bias: geometry + analytic CTF terms.
+
+    Fit on training-audit rows (matched detections with known truth and
+    per-frame defocus).  Returns coefficients for
+    ``FittedWidthBiasModel`` plus RMSE of the full model and of a legacy
+    intercept+ramp-only fit, so the value of the physics terms is measurable.
+    """
+    true_d = np.asarray(true_diameters_nm, dtype=float)
+    app_d = np.asarray(apparent_diameters_nm, dtype=float)
+    ok = np.isfinite(true_d) & np.isfinite(app_d)
+    true_d, app_d = true_d[ok], app_d[ok]
+    df = np.asarray(defocus_nm, dtype=float)
+    if df.ndim == 0:
+        df = np.full(true_d.shape, float(df))
+    df = df[ok] if df.size == ok.size else df
+    bias = app_d - true_d
+    X = _width_bias_features(true_d, df, cs_mm, voltage_v, pixel_nm)
+    coef, *_ = np.linalg.lstsq(X, bias, rcond=None)
+    rmse = float(np.sqrt(np.mean((X @ coef - bias) ** 2))) if len(bias) else float("nan")
+    X0 = X[:, :2]
+    coef0, *_ = np.linalg.lstsq(X0, bias, rcond=None)
+    rmse0 = float(np.sqrt(np.mean((X0 @ coef0 - bias) ** 2))) if len(bias) else float("nan")
+    return {
+        "coefficients": [float(c) for c in coef],
+        "feature_names": ["intercept", "wide_ramp", "analytic_fringe_shift", "fresnel_exp_decay"],
+        "rmse_nm": rmse,
+        "legacy_intercept_ramp_rmse_nm": rmse0,
+        "legacy_coefficients": [float(c) for c in coef0],
+        "n": int(len(bias)),
+        "cs_mm": float(cs_mm), "voltage_v": float(voltage_v),
+    }
+
+
+@dataclass
+class FittedWidthBiasModel:
+    """Audit-fitted width-bias model with the same interface as the inverter.
+
+    ``physical = apparent - bias(apparent, defocus)`` where bias uses the
+    fitted [intercept, ramp, analytic-shift, fresnel-decay] coefficients.
+    Features are evaluated at the apparent diameter (true ≈ apparent to
+    first order); one fixed-point re-evaluation is applied for stability.
+    """
+
+    coefficients: tuple = (0.0, 0.0, 0.0, 0.0)
+    cs_mm: float = DEFAULT_CS_MM
+    voltage_v: float = DEFAULT_VOLTAGE_V
+    pixel_nm: float = 0.235
+    max_correction_nm: float = 3.0
+
+    @classmethod
+    def from_fit(cls, fit: dict, **kw):
+        return cls(coefficients=tuple(fit["coefficients"]),
+                   cs_mm=fit.get("cs_mm", DEFAULT_CS_MM),
+                   voltage_v=fit.get("voltage_v", DEFAULT_VOLTAGE_V), **kw)
+
+    def bias_nm(self, diameter_nm: float, defocus_nm: float) -> float:
+        X = _width_bias_features(np.array([float(diameter_nm)]),
+                                 np.array([float(defocus_nm)]),
+                                 self.cs_mm, self.voltage_v, self.pixel_nm)
+        return float((X @ np.asarray(self.coefficients, dtype=float))[0])
+
+    def physical_diameter(self, apparent_nm: float, defocus_nm: float) -> float:
+        app = float(apparent_nm)
+        phys = app - self.bias_nm(app, defocus_nm)
+        phys = app - self.bias_nm(phys, defocus_nm)  # one fixed-point iteration
+        corr = float(np.clip(phys - app, -self.max_correction_nm, self.max_correction_nm))
+        return float(max(0.4, app + corr))
+
+    def correction(self, apparent_nm: float, defocus_nm: float) -> float:
+        return float(self.physical_diameter(apparent_nm, defocus_nm) - float(apparent_nm))
+
+
 def _projected_shell_thickness(x: np.ndarray, diameter_nm: float,
                                n_walls: int = 1) -> np.ndarray:
     """Projected material path length (nm) through a hollow tube along the beam.
@@ -159,9 +307,13 @@ class CTFWidthInverter:
                  phase_per_nm: float = 0.25,
                  dx_nm: float = 0.025,
                  envelope_q_per_nm: float = 3.0,
-                 max_correction_nm: float = 2.0):
+                 max_correction_nm: float = 2.0,
+                 bias_model=None):
         if mode not in ("relative", "absolute"):
             raise ValueError("mode must be 'relative' or 'absolute'")
+        # Optional audit-fitted bias model (see fit_width_bias_model); when
+        # supplied it takes precedence and is an absolute correction.
+        self.bias_model = bias_model
         self.cs_mm = float(cs_mm)
         self.voltage_v = float(voltage_v)
         self.reference_defocus_nm = float(reference_defocus_nm)
@@ -237,6 +389,8 @@ class CTFWidthInverter:
 
     def physical_diameter(self, apparent_nm: float, defocus_nm: float) -> float:
         """Physics-corrected diameter (nm) under the configured mode."""
+        if self.bias_model is not None:
+            return float(self.bias_model.physical_diameter(apparent_nm, defocus_nm))
         app = float(apparent_nm)
         df = float(defocus_nm)
         if self.mode == "absolute":

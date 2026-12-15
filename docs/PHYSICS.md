@@ -97,11 +97,15 @@ discarded by a hard floor alone — the floor still applies to *reported*
 distributions, so the first experiment (below) is to refit
 `intercept/slope/pixel_penalty` and the floor jointly.
 
-**These parameters are priors, not fitted values.** Fit them on
-`solution/results/training_audit.csv` joined to per-frame optics from
-`trace.csv`: model detection/matching probability versus truth diameter,
-pixel size, exposure and defocus, and select by leave-one-specimen-out
-W1 of the *updated* distribution.
+**These parameters are priors, not fitted values.** Fit them on a
+regenerated training audit that records per-frame optics (the archived
+`training_audit.csv` has no defocus/pixel columns and contains duplicate
+matches to the same truth tube — dedupe first; new `tubes.csv` output
+does record pixel size, magnification, defocus and exposure per tube):
+model detection/matching probability versus truth diameter, pixel size,
+exposure and defocus, and select by leave-one-specimen-out W1 of the
+*updated* distribution. See `docs/FRINGE_AND_WEIGHTING.md` for the
+derivations.
 
 
 ## 5. Sampling-physics hooks already present

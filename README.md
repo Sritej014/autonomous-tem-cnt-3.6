@@ -87,9 +87,9 @@ The completed public benchmark outputs are preserved under `solution/results/ben
 `solution/physics.py` adds two physics layers on top of the legacy empirical calibration, both **off by default**:
 
 - **CTF-aware width inversion** — forward-simulates apparent fringe spacing through the simulator's Krivanek aberration function (80 kV, Cs = 1 mm, Scherzer ≈ −77.5 nm) and inverts it. Default *relative* mode corrects only defocus-induced changes from the −42 nm reference, preserving the fitted legacy offset; *absolute* mode is available after audit validation.
-- **Inverse-visibility weighting** — detected tubes are reweighted in the CDF update by clipped `p_ref/p(d, pixel size, exposure)` so faint thin tubes are not drowned out by easy-to-see wide tubes. Optional inverse-length (inspection-paradox) weighting for non-censored tubes is also included.
+- **Inverse-visibility weighting** — detected tubes are reweighted in the CDF update by inverse detection probability `1/p(d, pixel size, exposure)` (Horvitz–Thompson, Hájek-normalised per field, ESS-clipped, with diagnostics) so faint thin tubes are not drowned out by easy-to-see wide tubes. Optional inverse-length (inspection-paradox) weighting for non-censored tubes is also included. An analytic paired-fringe shift model and audit-fit width-bias regression are in `physics.py`.
 
-Enable with `solution/results/calibration_physics.json`; see [`docs/PHYSICS.md`](docs/PHYSICS.md) for theory, conventions, limitations, and the validation protocol. Tests: `python3 -m pytest tests/test_physics.py -q`.
+Enable with `solution/results/calibration_physics.json`; see [`docs/PHYSICS.md`](docs/PHYSICS.md) for conventions/limitations and [`docs/FRINGE_AND_WEIGHTING.md`](docs/FRINGE_AND_WEIGHTING.md) for the fringe-shift derivation and CDF-weighting maths. Tests: `python3 -m pytest tests/test_physics.py -q`.
 
 ## Known limitations
 

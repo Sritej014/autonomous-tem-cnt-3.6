@@ -86,6 +86,12 @@ def _reported_kwargs(calibration):
             kwargs["length_bias"] = True
         if calibration.get("max_visibility_weight") is not None:
             kwargs["max_visibility_weight"] = calibration["max_visibility_weight"]
+        if calibration.get("weighting"):
+            kwargs["weighting"] = calibration["weighting"]
+        if calibration.get("min_ess_fraction") is not None:
+            kwargs["min_ess_fraction"] = calibration["min_ess_fraction"]
+        if calibration.get("field_mass_cap") is not None:
+            kwargs["field_mass_cap"] = calibration["field_mass_cap"]
     return kwargs
 
 
@@ -214,6 +220,9 @@ def main():
             calibration["length_bias"] = bool(physics_cfg.get("length_bias", False))
             if physics_cfg.get("max_visibility_weight") is not None:
                 calibration["max_visibility_weight"] = physics_cfg["max_visibility_weight"]
+            for key in ("weighting", "min_ess_fraction", "field_mass_cap"):
+                if physics_cfg.get(key) is not None:
+                    calibration[key] = physics_cfg[key]
     args.out.mkdir(parents=True, exist_ok=True)
     trace, all_measurements, archives = [], [], {policy: {} for policy in args.policies}
     for path in paths:
