@@ -9,6 +9,7 @@ import time
 import numpy as np
 
 from measure import measure, scout_targets
+from physics import CTFWidthInverter, VisibilityModel
 from prior import correct_width, fit_prior, predict_prior, reactor_log, reference_quantiles, update
 
 DATA = Path(__file__).resolve().parents[3] / "repositories" / "cab-ucf" / "tem_cnt_data"
@@ -18,8 +19,10 @@ DATA = Path(__file__).resolve().parents[3] / "repositories" / "cab-ucf" / "tem_c
 class Optics:
     magnification: float
     exposure_s: float
-    defocus_nm: float
+    defocus_nm: float  # Krivanek sign: negative = underfocus (tem_sim convention)
     c2_dial: float
+    voltage_v: float = 80_000.0  # agent sets ht=80 kV in acquire()
+    cs_mm: float = 1.0           # tem_sim lab6 objective Cs
 
 
 SURVEY = Optics(6_000, 1.0, -4_000, 20.8)
@@ -62,6 +65,39 @@ def acquire(scope, xy, optics, offset=(0.0, 0.0)):
     return scope.acquire(optics.exposure_s)
 
 
+def _physics_inverter(calibration):
+    """Build the CTF inverter requested by a calibration dict (or None)."""
+    if not calibration or not calibration.get("use_physics_widths"):
+        return None
+    return CTFWidthInverter(**(calibration.get("ctf") or {}))
+
+
+def _reported_kwargs(calibration):
+    """update() kwargs for the *reported* distribution from a calibration dict."""
+    if not calibration:
+        return {}
+    kwargs = {k: calibration[k] for k in ("strength", "offset_nm", "confidence_floor")
+              if k in calibration}
+    if calibration.get("use_physics_widths"):
+        kwargs["use_physics_widths"] = True
+        if calibration.get("visibility") is not None:
+            kwargs["visibility_model"] = calibration["visibility"]
+        if calibration.get("length_bias"):
+            kwargs["length_bias"] = True
+        if calibration.get("max_visibility_weight") is not None:
+            kwargs["max_visibility_weight"] = calibration["max_visibility_weight"]
+    return kwargs
+
+
+def _calibrated_width(tube, calibration):
+    """Reported width for one tube: physics width (if enabled) + legacy ramp."""
+    if not calibration:
+        return float(tube.diameter_nm)
+    base = float(tube.physics_diameter_nm or tube.diameter_nm) \
+        if calibration.get("use_physics_widths") else float(tube.diameter_nm)
+    return float(correct_width(np.array([base]), calibration.get("offset_nm", 0.0))[0])
+
+
 def experiment(scope, prior, *, policy, frames, seed, save_frames=None, calibration=None, survey=SURVEY):
     """Operator-only code. This function sees no specimen file or Truth object."""
     elapsed_start = scope.t
@@ -70,6 +106,10 @@ def experiment(scope, prior, *, policy, frames, seed, save_frames=None, calibrat
     reported = estimate
     records.append((0.0, reported, 0, "prior", None))
     positions = fields(seed, frames, 1.45e-6 if policy == "active" else 0.65e-6)
+    # Physics layer affects only the *reported* distribution; acquisition
+    # decisions (estimate / stopping) keep using raw apparent diameters.
+    inverter = _physics_inverter(calibration)
+    reported_kwargs = _reported_kwargs(calibration)
     targets, detection_count, retries = [], 0, 0
     for ix in range(1, frames + 1):
         offset = (0.0, 0.0)
@@ -86,11 +126,11 @@ def experiment(scope, prior, *, policy, frames, seed, save_frames=None, calibrat
             targets = scout_targets(frame.data, frame.dx * 1e9)[:2]
             retries = 0
         else:
-            tubes = measure(frame.data, frame.dx * 1e9)
+            tubes = measure(frame.data, frame.dx * 1e9, optics=optics, physics=inverter)
             observations.append(tubes)
             detection_count += len(tubes)
             estimate = update(prior, observations)
-            reported = update(prior, observations, **calibration) if calibration else estimate
+            reported = update(prior, observations, **reported_kwargs) if calibration else estimate
             if tubes:
                 targets = []  # new survey rather than measuring the same object twice
             else:
@@ -101,7 +141,7 @@ def experiment(scope, prior, *, policy, frames, seed, save_frames=None, calibrat
                     "stage_x_um": frame.console["obs.stage_x"] * 1e6,
                     "stage_y_um": frame.console["obs.stage_y"] * 1e6,
                     "shift_x_nm": offset[0] * 1e9, "shift_y_nm": offset[1] * 1e9,
-                    "calibrated_diameter_nm": float(correct_width(tube.diameter_nm, calibration["offset_nm"]))
+                    "calibrated_diameter_nm": _calibrated_width(tube, calibration)
                     if calibration else "",
                     "used_in_distribution": not calibration or tube.confidence >= calibration["confidence_floor"],
                     **asdict(tube),
@@ -164,6 +204,16 @@ def main():
     if args.calibration:
         cfg = json.loads(args.calibration.read_text())
         calibration = {key: cfg[key] for key in ("strength", "offset_nm", "confidence_floor")}
+        physics_cfg = cfg.get("physics") or {}
+        if physics_cfg.get("use_physics_widths", cfg.get("use_physics_widths", False)):
+            calibration["use_physics_widths"] = True
+            calibration["ctf"] = physics_cfg.get("ctf", {})
+            if physics_cfg.get("visibility", True):
+                calibration["visibility"] = VisibilityModel(
+                    **physics_cfg.get("visibility_params", {}))
+            calibration["length_bias"] = bool(physics_cfg.get("length_bias", False))
+            if physics_cfg.get("max_visibility_weight") is not None:
+                calibration["max_visibility_weight"] = physics_cfg["max_visibility_weight"]
     args.out.mkdir(parents=True, exist_ok=True)
     trace, all_measurements, archives = [], [], {policy: {} for policy in args.policies}
     for path in paths:
@@ -201,9 +251,11 @@ def main():
             write_csv(args.out / "trace.csv", trace, ["sample", "policy", "frame", "event", "instrument_s",
                       "detections", "w1_nm", "magnification", "exposure_s", "defocus_nm", "c2_dial"])
             write_csv(args.out / "tubes.csv", all_measurements, ["sample", "policy", "frame", "time_s",
-                      "pixel_nm", "stage_x_um", "stage_y_um", "shift_x_nm", "shift_y_nm", "diameter_nm",
-                      "calibrated_diameter_nm", "used_in_distribution", "visible_length_nm",
-                      "length_censored", "confidence", "x_px", "y_px", "angle_deg"])
+                       "pixel_nm", "stage_x_um", "stage_y_um", "shift_x_nm", "shift_y_nm", "diameter_nm",
+                       "apparent_diameter_nm", "physics_diameter_nm", "ctf_correction_nm",
+                       "detection_probability", "magnification", "defocus_nm", "exposure_s",
+                       "calibrated_diameter_nm", "used_in_distribution", "visible_length_nm",
+                       "length_censored", "confidence", "x_px", "y_px", "angle_deg"])
     return 0
 
 

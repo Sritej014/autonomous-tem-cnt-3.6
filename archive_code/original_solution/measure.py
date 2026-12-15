@@ -5,19 +5,38 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d, rotate
 from scipy.signal import find_peaks
 
+from physics import DEFAULT_VISIBILITY_MODEL
+
 
 @dataclass(frozen=True)
 class Tube:
-    diameter_nm: float
+    diameter_nm: float  # apparent fringe spacing (raw detector output)
     visible_length_nm: float
     length_censored: bool
     confidence: float
     x_px: float
     y_px: float
     angle_deg: float
+    # Physics layer (defaults keep legacy construction working):
+    apparent_diameter_nm: float = 0.0
+    physics_diameter_nm: float = 0.0
+    ctf_correction_nm: float = 0.0
+    detection_probability: float = 0.0
+    pixel_nm: float = 0.0
+    magnification: float = 0.0
+    defocus_nm: float = 0.0
+    exposure_s: float = 0.0
 
 
-def measure(image, pixel_nm, bright=False):
+def _optics_value(optics, name, default=0.0):
+    if optics is None:
+        return default
+    if isinstance(optics, dict):
+        return optics.get(name, default)
+    return getattr(optics, name, default)
+
+
+def measure(image, pixel_nm, bright=False, optics=None, physics=None):
     """Find persistent parallel fringes. Return projected visible lengths and apparent outer diameters."""
     image = np.asarray(image, dtype=float)
     if image.ndim != 2 or not (np.isfinite(pixel_nm) and pixel_nm > 0):
@@ -108,11 +127,29 @@ def measure(image, pixel_nm, bright=False):
                         def vertex(j):
                             l, c, r = profile[j - 1:j + 2]
                             return j + np.clip(0.5 * (l - r) / min(-1e-9, l - 2 * c + r), -0.5, 0.5)
+                        apparent = float((vertex(hi) - vertex(lo)) * pixel_nm)
+                        defocus_nm = float(_optics_value(optics, "defocus_nm", 0.0))
+                        if physics is not None:
+                            physics_d = float(physics.physical_diameter(apparent, defocus_nm))
+                        else:
+                            physics_d = apparent
+                        exposure_kwargs = _optics_value(optics, "exposure_s", None)
+                        detection_p = (DEFAULT_VISIBILITY_MODEL.probability(
+                            physics_d, float(pixel_nm), exposure_kwargs)
+                            if optics is not None else 0.0)
                         tube = Tube(
-                            float((vertex(hi) - vertex(lo)) * pixel_nm),
+                            apparent,
                             (right - left) * pixel_nm,
                             bool(left == 0 or right == w or not support[left - 1] or not support[right]),
                             confidence, float(ox), float(oy), float(angle),
+                            apparent_diameter_nm=apparent,
+                            physics_diameter_nm=physics_d,
+                            ctf_correction_nm=float(physics_d - apparent),
+                            detection_probability=float(detection_p),
+                            pixel_nm=float(pixel_nm),
+                            magnification=float(_optics_value(optics, "magnification", 0.0)),
+                            defocus_nm=defocus_nm,
+                            exposure_s=float(exposure_kwargs or 0.0),
                         )
                         if confidence >= 0.48 and tube.visible_length_nm >= 8.0:
                             candidates.append((score, tube))

@@ -4,6 +4,8 @@ from pathlib import Path
 
 import numpy as np
 from scipy.special import ndtr
+
+from physics import DEFAULT_VISIBILITY_MODEL, length_bias_weight
 try:
     import tomllib
 except ImportError:
@@ -74,8 +76,19 @@ def correct_width(widths, offset_nm):
     return widths + offset_nm * np.clip((widths - 3.5) / 2.0, 0.0, 1.0)
 
 
-def update(prior, observations, strength=16.0, offset_nm=0.0, confidence_floor=0.0):
-    """Update an empirical CDF, capping each field's influence and retaining prior tails."""
+def update(prior, observations, strength=16.0, offset_nm=0.0, confidence_floor=0.0,
+           use_physics_widths=False, visibility_model=None, length_bias=False,
+           max_visibility_weight=4.0):
+    """Update an empirical CDF, capping each field's influence and retaining prior tails.
+
+    Physics options (all off by default, preserving legacy behaviour):
+    ``use_physics_widths`` uses each tube's CTF-corrected
+    ``physics_diameter_nm`` (when present) before the legacy width ramp;
+    ``visibility_model`` (a VisibilityModel, or True for the default model)
+    applies clipped inverse-detection-probability weights so faint thin
+    tubes are not drowned out by easy-to-see wide tubes; ``length_bias``
+    applies a bounded inverse-visible-length weight to non-censored tubes.
+    """
     if not observations:
         return prior.copy()
     d, weights = [], []
@@ -85,9 +98,35 @@ def update(prior, observations, strength=16.0, offset_nm=0.0, confidence_floor=0
             continue
         scores = np.array([item.confidence for item in accepted])
         # Bright, wide tubes are easier to detect. Keep this correction bounded.
-        widths = np.array([item.diameter_nm for item in accepted])
+        if use_physics_widths:
+            widths = np.array([
+                getattr(item, "physics_diameter_nm", 0.0) or item.diameter_nm
+                for item in accepted])
+        else:
+            widths = np.array([item.diameter_nm for item in accepted])
         widths = correct_width(widths, offset_nm)
         score = scores * np.clip(np.sqrt(2.0 / widths), 0.5, 1.5)
+        if visibility_model is not None:
+            model = DEFAULT_VISIBILITY_MODEL if visibility_model is True else visibility_model
+            factors = []
+            for item, width in zip(accepted, widths):
+                p = model.probability(
+                    float(width),
+                    float(getattr(item, "pixel_nm", 0.0) or 0.0),
+                    getattr(item, "exposure_s", None) or None)
+                p_ref = model.reference_probability(
+                    float(getattr(item, "pixel_nm", 0.0) or 0.0),
+                    getattr(item, "exposure_s", None) or None)
+                factors.append(np.clip(p_ref / max(p, 1e-9), 0.5, max_visibility_weight))
+            score = score * np.array(factors)
+        if length_bias:
+            lengths = np.array([item.visible_length_nm for item in accepted], dtype=float)
+            usable = [float(v) for v, item in zip(lengths, accepted)
+                      if v > 0 and not getattr(item, "length_censored", False)]
+            ref_len = float(np.median(usable)) if usable else 0.0
+            score = score * np.array([
+                length_bias_weight(float(v), bool(getattr(item, "length_censored", False)), ref_len)
+                for v, item in zip(lengths, accepted)])
         score /= max(1.0, score.sum() / 2.0)
         weights.extend(score)
         d.extend(widths)

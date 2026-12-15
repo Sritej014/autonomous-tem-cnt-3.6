@@ -39,7 +39,9 @@ Live synthetic reproduction: **W1 = 0.445 nm** against known synthetic ground tr
 │   ├── build_solution.py     # regenerates notebook, HTML, report, plots and tables
 │   ├── build_pdf.py          # regenerates the explanation PDF
 │   └── original_solution/    # archived temtwin agent code
-├── solution/                 # original simulator solution and benchmark outputs
+├── solution/                 # original simulator solution (+ physics.py, benchmark outputs)
+├── docs/PHYSICS.md           # CTF / visibility physics documentation
+├── tests/test_physics.py     # physics-layer unit tests
 └── output/                   # notebook, reports, PDF, plots and result data
 ```
 
@@ -79,6 +81,15 @@ python3 archive_code/build_pdf.py
 The simulator solution under `solution/` uses the organiser's `temtwin` API from <https://github.com/cab-ucf/tem_sim>. Its archived runtime is a macOS binary and does not load on Linux; running it locally requires building `temtwin` from source on a supported platform. See `solution/README.md` and `solution/run.sh`.
 
 The completed public benchmark outputs are preserved under `solution/results/benchmark/`.
+
+## Physics upgrade (experimental)
+
+`solution/physics.py` adds two physics layers on top of the legacy empirical calibration, both **off by default**:
+
+- **CTF-aware width inversion** — forward-simulates apparent fringe spacing through the simulator's Krivanek aberration function (80 kV, Cs = 1 mm, Scherzer ≈ −77.5 nm) and inverts it. Default *relative* mode corrects only defocus-induced changes from the −42 nm reference, preserving the fitted legacy offset; *absolute* mode is available after audit validation.
+- **Inverse-visibility weighting** — detected tubes are reweighted in the CDF update by clipped `p_ref/p(d, pixel size, exposure)` so faint thin tubes are not drowned out by easy-to-see wide tubes. Optional inverse-length (inspection-paradox) weighting for non-censored tubes is also included.
+
+Enable with `solution/results/calibration_physics.json`; see [`docs/PHYSICS.md`](docs/PHYSICS.md) for theory, conventions, limitations, and the validation protocol. Tests: `python3 -m pytest tests/test_physics.py -q`.
 
 ## Known limitations
 

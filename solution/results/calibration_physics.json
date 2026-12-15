@@ -1,0 +1,27 @@
+{
+  "strength": 4.0,
+  "offset_nm": 1.612818303934044,
+  "confidence_floor": 0.6,
+  "note": "Experimental physics calibration. Relative CTF mode: at the reference defocus (-42 nm, BALANCED) the CTF correction is zero and the legacy empirical offset above is retained, so this file changes only non-reference defocus widths plus visibility weighting. Switch ctf.mode to absolute (and refit offset) only after validating the forward model on the training audit.",
+  "physics": {
+    "use_physics_widths": true,
+    "length_bias": false,
+    "max_visibility_weight": 4.0,
+    "ctf": {
+      "mode": "relative",
+      "reference_defocus_nm": -42.0,
+      "cs_mm": 1.0,
+      "voltage_v": 80000.0,
+      "max_correction_nm": 2.0
+    },
+    "visibility": true,
+    "visibility_params": {
+      "intercept": 0.2,
+      "diameter_slope": 1.15,
+      "reference_diameter_nm": 1.4,
+      "pixel_penalty": 1.4,
+      "dose_weight": 0.25,
+      "reference_exposure_s": 1.5
+    }
+  }
+}
