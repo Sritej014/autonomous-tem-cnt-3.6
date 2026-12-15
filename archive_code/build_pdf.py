@@ -128,6 +128,8 @@ def footer(canvas, doc):
 bench = json.loads((DATA / "benchmark_summary.json").read_text())
 trace = json.loads((DATA / "trace_summary.json").read_text())
 synth = json.loads((DATA / "synthetic_summary.json").read_text())
+_pb_path = DATA / "physics_benchmark.json"
+pb = json.loads(_pb_path.read_text()) if _pb_path.exists() else None
 pp, cmpv = bench["per_policy"], bench["comparison"]
 tubes = list(csv.DictReader(open(ROOT / "solution/results/benchmark/tubes.csv")))
 n_used = sum(r["used_in_distribution"] == "True" for r in tubes)
@@ -348,6 +350,41 @@ story += fig("06_synthetic_true_vs_est.png",
 story += fig("07_synthetic_w1_convergence.png",
              "Figure 8 — Synthetic W1 vs cumulative tubes/time. Early samples are noisy; late drift "
              "reflects detector bias, not variance — calibration is the missing piece here.")
+
+# ---------------------------------------------------------------- 6b physics benchmark
+if pb:
+    _v = pb["variants"]; _prim = pb["primary_variant"]; _c = pb["primary_vs_legacy"]
+    story += [P("6b &nbsp; Physics-layer benchmark — same detections, new reporting layer", "h1"),
+     P("<b>Method.</b> The archived active detections (76 tubes, 37 confidence-filtered) and prior "
+       "distributions are held fixed; only the reported-distribution layer changes. Legacy "
+       f"reconstruction from <i>tubes.csv</i> matches archived <i>active.npz</i> to "
+       f"{pb['legacy_reconstruction_max_quantile_diff_nm']:.1e} nm, so comparisons are exact. Truth is the analytic "
+       "population quantiles from the public specimen files (<i>tem_cnt_data/eval</i> via "
+       "<i>reference_quantiles</i>), reproducing archived trace finals exactly. This is an offline "
+       "ablation, <b>not</b> a simulator rerun (<i>archive_code/benchmark_physics.py</i>)."),
+     table(["Variant", "Mean W1 (nm)", "Median W1", "What changed"],
+           [[v + (" <b>(primary)</b>" if v == _prim else ""), f"{_v[v]['mean_w1_nm']:.4f}",
+             f"{_v[v]['median_w1_nm']:.4f}",
+             {"prior_only": "no imaging", "legacy": "+1.613 nm ramp, floor 0.6",
+              "rel_ctf": "relative CTF inversion only", "rel_ctf_relvis": "+ relative visibility factors",
+              "rel_ctf_hajek": "+ Hajek 1/p weighting (ESS-clipped)", "rel_ctf_hajek_len": "+ inverse-length",
+              "abs_ctf": "absolute CTF inversion, offset 0", "abs_ctf_hajek": "absolute + Hajek"}[v]]
+            for v in _v],
+           [42, 32, 30, 68]),
+     Spacer(1, 3 * mm),
+     B(f"<b>Primary vs legacy:</b> mean ΔW1 {_c['mean_delta_w1_nm']:+.4f} nm, paired-bootstrap "
+       f"95% CI [{_c['bootstrap95_ci_nm'][0]:+.3f}, {_c['bootstrap95_ci_nm'][1]:+.3f}] — includes zero; "
+       f"improved {_c['n_improved_of_changed']}/{_c['n_changed_specimens']} changed specimens. Gains: S24, S15, S9. "
+       "Regression: S3 (0.78 → 1.41 nm, worse than its prior) and S17."),
+     B("<b>CTF alone ≈ no change</b> (rel_ctf mean 1.503 vs legacy 1.500): at −28…−65 nm the "
+       "defocus-varying fringe shift is only ±0.2 nm, as the analytic model predicts (§9 P1 physics). "
+       "The Hajek weighting — mainly letting faint-tube fields reach full field mass — drives the mean gain."),
+     B("<b>Verdict:</b> promising, not adoptable yet. Refit visibility/bias parameters on the training "
+       "audit by leave-one-specimen-out CV, then re-score. Do not tune on these 25 public specimens."),
+     ]
+    story += fig("09_physics_benchmark.png",
+                 "Figure 9 — Physics offline benchmark: mean W1 by variant (left) and legacy vs "
+                 "physics-primary per changed specimen (right). S3 is the regression to investigate.")
 
 # ---------------------------------------------------------------- 8 code map
 story += [P("7 &nbsp; Code map — where to look for what (30-minute tour)", "h1"),

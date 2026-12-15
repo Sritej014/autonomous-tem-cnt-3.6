@@ -68,6 +68,38 @@ Truth: 60×N(1.2,0.15)+40×N(2.8,0.25) nm clipped to [0.5,8] (seed 7); 384-px fr
 
 **W1(estimated, true) = 0.4449 nm.** This validates the measurement pipeline end-to-end; pixel quantisation and wall-merging bias the small synthetic sample, so it is not a substitute for the temtwin benchmark in §1. Note: the original `agent.py` Canny fallback can fill a frame and hang `_skeletonize`; `analysis.safe_measure_frame` caps skeleton iterations and skips >45%-coverage masks (documented in `archive_code/analysis.py`).
 
+## 2b. Physics-layer offline benchmark (same archived detections)
+
+Re-scored against analytic ground truth from the public specimen files (`tem_cnt_data/eval`, via `prior.reference_quantiles`; reproduces archived trace finals exactly, organiser scores to ≤0.014 nm). Acquisition is held fixed — only width correction and CDF weighting change. Legacy reconstruction from `tubes.csv` matches archived `active.npz` to 3.6e-15 nm. Regenerate: `python3 archive_code/benchmark_physics.py --cnt-data <tem_cnt_data clone>`.
+
+| Variant | Mean W1 (nm) | Median W1 (nm) |
+|---|---:|---:|
+| prior_only | 1.7009 | 0.8247 |
+| legacy | 1.5000 | 0.7746 |
+| rel_ctf | 1.5032 | 0.7774 |
+| rel_ctf_relvis | 1.5321 | 0.7603 |
+| rel_ctf_hajek **(primary)** | 1.4440 | 0.8247 |
+| rel_ctf_hajek_len | 1.4488 | 0.8247 |
+| abs_ctf | 1.5386 | 0.8023 |
+| abs_ctf_hajek | 1.4492 | 0.7532 |
+
+Primary (rel_ctf_hajek) vs legacy: mean ΔW1 **-0.0560 nm** (paired-bootstrap 95% CI [-0.165, +0.043] — includes zero), improved on 7/12 changed specimens. Gains concentrate in S24/S15/S9; S3 regresses past even the prior — the visibility parameters must be refit on the training audit (LOSO-CV) before adoption. Relative CTF alone changes mean W1 by only ~+0.003 nm at these defocuses; the Hajek weighting drives the difference. See `docs/FRINGE_AND_WEIGHTING.md`.
+
+| Specimen | legacy W1 | physics W1 | Δ (physics−legacy) |
+|---|---:|---:|---:|
+| S2 | 1.925 | 1.841 | -0.084 |
+| S3 | 0.775 | 1.408 | +0.634 |
+| S4 | 0.573 | 0.593 | +0.020 |
+| S5 | 0.749 | 0.726 | -0.023 |
+| S9 | 5.845 | 5.472 | -0.373 |
+| S10 | 0.235 | 0.246 | +0.011 |
+| S15 | 3.751 | 3.193 | -0.558 |
+| S17 | 0.278 | 0.343 | +0.065 |
+| S21 | 0.449 | 0.427 | -0.022 |
+| S23 | 0.959 | 0.976 | +0.017 |
+| S24 | 3.933 | 2.964 | -0.969 |
+| S25 | 2.696 | 2.579 | -0.117 |
+
 ## 3. Visualisations (`visualisations/`)
 
 ![01_wasserstein_vs_time.png](visualisations/01_wasserstein_vs_time.png)
@@ -102,6 +134,10 @@ Truth: 60×N(1.2,0.15)+40×N(2.8,0.25) nm clipped to [0.5,8] (seed 7); 384-px fr
 
 *08_tube_detections.png — Archived tubes.csv detections: calibrated diameter vs visible length, coloured by confidence.*
 
+![09_physics_benchmark.png](visualisations/09_physics_benchmark.png)
+
+*09_physics_benchmark.png — Physics-layer offline benchmark: mean W1 by variant and per-specimen legacy vs physics (same archived detections).*
+
 ## 4. Deliverables & reproduction
 
 | File | Contents |
@@ -109,13 +145,14 @@ Truth: 60×N(1.2,0.15)+40×N(2.8,0.25) nm clipped to [0.5,8] (seed 7); 384-px fr
 | `cnt_3_6_solution.ipynb` | Executed notebook generating every answer/plot above |
 | `cnt_3_6_solution.html` | HTML export of the executed notebook |
 | `EXPECTED_OUTPUT_REPORT.md` / `.html` | This report (Markdown + HTML) |
-| `visualisations/*.png` | 8 plots listed in §3 |
+| `visualisations/*.png` | 9 plots listed in §3 |
 | `results_data/per_specimen_scores.csv` | Per-specimen W1 table (§1) |
 | `results_data/benchmark_summary.json`, `trace_summary.json` | Recomputed benchmark aggregates |
+| `results_data/physics_benchmark.json`, `physics_benchmark_per_specimen.csv` | Physics-layer offline benchmark (§2b) |
 | `results_data/synthetic_summary.json`, `synthetic_trace.csv` | Live synthetic run (§2) |
 | `../archive_code/` | Code used: `build_solution.py`, `analysis.py`, original agent/scope/run, `original_solution/` |
 
-Reproduce everything: `python3 archive_code/build_solution.py` (needs numpy/scipy/matplotlib/opencv/nbformat/nbconvert/ipykernel/markdown).
+Reproduce everything: `python3 archive_code/build_solution.py` (needs numpy/scipy/matplotlib/opencv/nbformat/nbconvert/ipykernel/markdown), then `python3 archive_code/benchmark_physics.py --cnt-data <tem_cnt_data clone>` for §2b.
 The original simulator agent (`archive_code/original_solution/`, `solution/run.sh`) requires the Rust `temtwin` build from `tem_sim`; the archived macOS binary in `solution/.runtime/` does not load on Linux.
 
 ## 5. Method in brief

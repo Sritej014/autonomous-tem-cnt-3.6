@@ -144,6 +144,28 @@ absolute mode, set `physics.ctf.mode = "absolute"` **and** refit
 `offset_nm` (expect ≈0 if the forward model is right) by LOSO-CV on the
 training audit before scoring any public specimen.
 
+## 6b. Offline benchmark result (same archived detections)
+
+`archive_code/benchmark_physics.py` re-scores the archived active detections
+against analytic ground truth from the public specimen files (legacy
+reconstruction matches `active.npz` to ~1e-15 nm):
+
+| Variant | Mean W1 (nm) | Median |
+|---|---:|---:|
+| prior only | 1.7009 | 0.8247 |
+| legacy (+1.613 ramp) | 1.5000 | 0.7746 |
+| relative CTF only | 1.5032 | 0.7774 |
+| relative CTF + Hajek visibility **(primary)** | **1.4440** | 0.8247 |
+| absolute CTF + Hajek | 1.4492 | 0.7532 |
+
+Primary − legacy = −0.056 nm mean (paired-bootstrap 95% CI [−0.165, +0.043],
+improved 7/12 changed specimens; S24/S15/S9 gain, **S3 regresses**
+0.78 → 1.41 nm). Relative-CTF alone is a near-no-op at these defocuses, as
+the analytic model predicts; the Hajek field-mass/visibility change drives
+the difference. **Verdict: promising but not adoptable yet** — refit on the
+training audit by LOSO-CV (below) rather than tuning on these public specimens.
+Full per-specimen table: `output/results_data/physics_benchmark_per_specimen.csv`.
+
 ## 7. Validation checklist before trusting it
 
 1. Refit visibility + width parameters on training specimens only (LOSO-CV).

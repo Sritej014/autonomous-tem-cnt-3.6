@@ -185,12 +185,52 @@ print(f"used visible length median: {tubes['visible_length_nm_used_median']:.2f}
       f"confidence median: {tubes['confidence_used_median']:.3f}")
 """),
     MD(r"""
+## 2b · Physics-layer offline benchmark (same detections, new reporting layer)
+
+`archive_code/benchmark_physics.py` re-scores the *archived active detections*
+against analytic ground-truth quantiles from the public specimen files
+(`tem_cnt_data/eval/S1..S25.toml` via `prior.reference_quantiles` — this
+reproduces every archived trace final W1 exactly; legacy reconstruction from
+`tubes.csv` matches `active.npz` to ~1e-15 nm). Acquisition is held fixed;
+only width correction + CDF weighting change:
+
+* **legacy** — +1.613 nm ramp, confidence floor 0.6 (archived behaviour)
+* **rel_ctf** — relative CTF inversion vs −42 nm reference, legacy ramp kept
+* **rel_ctf_hajek (primary)** — rel CTF + Horvitz–Thompson/Hájek inverse-visibility weighting
+* **abs_ctf_hajek** — absolute CTF inversion (offset 0) + Hajek
+
+See `docs/FRINGE_AND_WEIGHTING.md` for the fringe-shift derivation.
+"""),
+    CODE(r"""
+pb_path = DATA / "physics_benchmark.json"
+if pb_path.exists():
+    pb = json.loads(pb_path.read_text())
+    print("truth:", pb["truth_source"])
+    print(f"legacy reconstruction max diff vs archived active.npz: "
+          f"{pb['legacy_reconstruction_max_quantile_diff_nm']:.2e} nm")
+    print(f"{'variant':<22} {'mean W1':>9} {'median':>8}")
+    for v, m in pb["variants"].items():
+        print(f"{v:<22} {m['mean_w1_nm']:9.4f} {m['median_w1_nm']:8.4f}")
+    c = pb["primary_vs_legacy"]
+    print(f"\nprimary ({pb['primary_variant']}) - legacy: mean delta {c['mean_delta_w1_nm']:+.4f} nm, "
+          f"paired-bootstrap 95% CI [{c['bootstrap95_ci_nm'][0]:+.3f}, {c['bootstrap95_ci_nm'][1]:+.3f}]")
+    print(f"changed specimens: {c['n_changed_specimens']}, improved: {c['n_improved_of_changed']}")
+    for s in c["changed_specimens"]:
+        leg = pb["per_specimen_w1_nm"]["legacy"][s]
+        pri = pb["per_specimen_w1_nm"][pb["primary_variant"]][s]
+        print(f"  {s}: legacy {leg:.3f} -> physics {pri:.3f} ({pri-leg:+.3f} nm)")
+else:
+    print("physics_benchmark.json not found — run: python3 archive_code/benchmark_physics.py "
+          "--cnt-data <tem_cnt_data clone>")
+"""),
+    MD(r"""
 ## 3 · Visualisations (saved to `output/visualisations/`)
 
 01 W1 vs instrument time (benchmark, recomputed) · 02 per-specimen W1 ·
 03 policy accuracy/cost · 04 diameter quantile functions for the largest
 active gains · 05 synthetic frame + mask · 06 synthetic true vs estimated ·
-07 synthetic W1 convergence · 08 archived tube detections.
+07 synthetic W1 convergence · 08 archived tube detections ·
+09 physics-layer benchmark.
 """),
     CODE(r"""
 npz = {p: analysis.load_npz(BENCH / f"{p}.npz") for p in analysis.POLICIES}
@@ -201,6 +241,9 @@ for p in paths:
 from IPython.display import Image, display
 for p in paths:
     display(Image(filename=str(p)))
+p09 = VIS / "09_physics_benchmark.png"
+if p09.exists():
+    display(Image(filename=str(p09)))
 """),
     MD(r"""
 ## 4 · Conclusions — expected output answers
@@ -219,6 +262,11 @@ for p in paths:
   convergence curve in plot 07. Pixel-size quantisation (dx ≈ 0.33 nm/px)
   and merged/hollow walls bias the small synthetic sample — it validates
   the *pipeline*, it does not replace the temtwin benchmark.
+* **Physics layer (offline benchmark, §2b):** on identical archived detections,
+  relative-CTF + Hajek inverse-visibility reporting improves mean W1 by
+  ≈0.06 nm (95% CI includes zero; S15/S24/S9 gain, S3 regresses) — promising
+  but not yet adoptable until visibility/bias parameters are refit by
+  leave-one-specimen-out CV on the training audit.
 * **Reproduce:** `python3 archive_code/build_solution.py` re-executes this
   notebook, regenerates every plot/table, and writes
   `EXPECTED_OUTPUT_REPORT.md/.html` plus `cnt_3_6_solution.html`.
@@ -282,6 +330,7 @@ VIS_DESC = [
     ("06_synthetic_true_vs_est.png", "Synthetic truth vs estimated diameters (histogram + ECDF)"),
     ("07_synthetic_w1_convergence.png", "Synthetic W1 vs cumulative tubes and vs instrument time"),
     ("08_tube_detections.png", "Archived tubes.csv detections: calibrated diameter vs visible length, coloured by confidence"),
+    ("09_physics_benchmark.png", "Physics-layer offline benchmark: mean W1 by variant and per-specimen legacy vs physics (same archived detections)"),
 ]
 POLICY_TIME = {"active": 20.86, "fixed": 36.80, "prior": 0.00}  # summary.txt, cross-checked in notebook §1
 
@@ -291,6 +340,8 @@ def write_report() -> tuple[Path, Path]:
     synth = json.loads((OUT / "results_data" / "synthetic_summary.json").read_text())
     meta = json.loads((OUT / "results_data" / "trace_summary.json").read_text())
     calib = json.loads((ROOT / "solution" / "results" / "calibration.json").read_text())
+    pb_path = OUT / "results_data" / "physics_benchmark.json"
+    pb = json.loads(pb_path.read_text()) if pb_path.exists() else None
     pp, cmp = bench["per_policy"], bench["comparison"]
     ts, es = synth["true_stats"], synth["est_stats"]
 
@@ -365,6 +416,43 @@ def write_report() -> tuple[Path, Path]:
         "`analysis.safe_measure_frame` caps skeleton iterations and skips "
         ">45%-coverage masks (documented in `archive_code/analysis.py`).",
         "",
+    ]
+    if pb:
+        pv = pb["variants"]; prim = pb["primary_variant"]; cmp_p = pb["primary_vs_legacy"]
+        lines += [
+            "## 2b. Physics-layer offline benchmark (same archived detections)",
+            "",
+            "Re-scored against analytic ground truth from the public specimen files "
+            "(`tem_cnt_data/eval`, via `prior.reference_quantiles`; reproduces archived "
+            "trace finals exactly, organiser scores to ≤0.014 nm). Acquisition is held "
+            "fixed — only width correction and CDF weighting change. Legacy reconstruction "
+            f"from `tubes.csv` matches archived `active.npz` to {pb['legacy_reconstruction_max_quantile_diff_nm']:.1e} nm. "
+            "Regenerate: `python3 archive_code/benchmark_physics.py --cnt-data <tem_cnt_data clone>`.",
+            "",
+            "| Variant | Mean W1 (nm) | Median W1 (nm) |",
+            "|---|---:|---:|",
+        ]
+        for v, m in pv.items():
+            lines.append(f"| {v}{' **(primary)**' if v == prim else ''} | {m['mean_w1_nm']:.4f} | {m['median_w1_nm']:.4f} |")
+        lines += [
+            "",
+            f"Primary ({prim}) vs legacy: mean ΔW1 **{cmp_p['mean_delta_w1_nm']:+.4f} nm** "
+            f"(paired-bootstrap 95% CI [{cmp_p['bootstrap95_ci_nm'][0]:+.3f}, {cmp_p['bootstrap95_ci_nm'][1]:+.3f}] — "
+            f"includes zero), improved on {cmp_p['n_improved_of_changed']}/{cmp_p['n_changed_specimens']} changed specimens. "
+            "Gains concentrate in S24/S15/S9; S3 regresses past even the prior — the visibility "
+            "parameters must be refit on the training audit (LOSO-CV) before adoption. "
+            "Relative CTF alone changes mean W1 by only ~+0.003 nm at these defocuses; the "
+            "Hajek weighting drives the difference. See `docs/FRINGE_AND_WEIGHTING.md`.",
+            "",
+            "| Specimen | legacy W1 | physics W1 | Δ (physics−legacy) |",
+            "|---|---:|---:|---:|",
+        ]
+        for s in cmp_p["changed_specimens"]:
+            leg = pb["per_specimen_w1_nm"]["legacy"][s]
+            pri = pb["per_specimen_w1_nm"][prim][s]
+            lines.append(f"| {s} | {leg:.3f} | {pri:.3f} | {pri-leg:+.3f} |")
+        lines += [""]
+    lines += [
         "## 3. Visualisations (`visualisations/`)",
         "",
     ]
@@ -378,14 +466,16 @@ def write_report() -> tuple[Path, Path]:
         "| `cnt_3_6_solution.ipynb` | Executed notebook generating every answer/plot above |",
         "| `cnt_3_6_solution.html` | HTML export of the executed notebook |",
         "| `EXPECTED_OUTPUT_REPORT.md` / `.html` | This report (Markdown + HTML) |",
-        "| `visualisations/*.png` | 8 plots listed in §3 |",
+        "| `visualisations/*.png` | 9 plots listed in §3 |",
         "| `results_data/per_specimen_scores.csv` | Per-specimen W1 table (§1) |",
         "| `results_data/benchmark_summary.json`, `trace_summary.json` | Recomputed benchmark aggregates |",
+        "| `results_data/physics_benchmark.json`, `physics_benchmark_per_specimen.csv` | Physics-layer offline benchmark (§2b) |",
         "| `results_data/synthetic_summary.json`, `synthetic_trace.csv` | Live synthetic run (§2) |",
         "| `../archive_code/` | Code used: `build_solution.py`, `analysis.py`, original agent/scope/run, `original_solution/` |",
         "",
         "Reproduce everything: `python3 archive_code/build_solution.py` "
-        "(needs numpy/scipy/matplotlib/opencv/nbformat/nbconvert/ipykernel/markdown).",
+        "(needs numpy/scipy/matplotlib/opencv/nbformat/nbconvert/ipykernel/markdown), then "
+        "`python3 archive_code/benchmark_physics.py --cnt-data <tem_cnt_data clone>` for §2b.",
         "The original simulator agent (`archive_code/original_solution/`, "
         "`solution/run.sh`) requires the Rust `temtwin` build from `tem_sim`; "
         "the archived macOS binary in `solution/.runtime/` does not load on Linux.",

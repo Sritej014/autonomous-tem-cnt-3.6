@@ -91,6 +91,8 @@ The completed public benchmark outputs are preserved under `solution/results/ben
 
 Enable with `solution/results/calibration_physics.json`; see [`docs/PHYSICS.md`](docs/PHYSICS.md) for conventions/limitations and [`docs/FRINGE_AND_WEIGHTING.md`](docs/FRINGE_AND_WEIGHTING.md) for the fringe-shift derivation and CDF-weighting maths. Tests: `python3 -m pytest tests/test_physics.py -q`.
 
+**Offline physics benchmark** (same archived detections, analytic ground truth, `archive_code/benchmark_physics.py`): relative-CTF + Hájek reporting gives mean W1 **1.444 nm** vs legacy 1.500 nm (Δ −0.056 nm, bootstrap 95% CI includes zero; S3 regresses) — promising, pending training-audit refit. Details in `output/EXPECTED_OUTPUT_REPORT.md` §2b.
+
 ## Known limitations
 
 - The benchmark is the 25 public specimens; the encrypted final set is not included.

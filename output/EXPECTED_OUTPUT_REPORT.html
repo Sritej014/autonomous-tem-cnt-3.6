@@ -278,6 +278,144 @@ cross-checked against the archived <code>summary.txt</code>.</p>
 </tbody>
 </table>
 <p><strong>W1(estimated, true) = 0.4449 nm.</strong> This validates the measurement pipeline end-to-end; pixel quantisation and wall-merging bias the small synthetic sample, so it is not a substitute for the temtwin benchmark in §1. Note: the original <code>agent.py</code> Canny fallback can fill a frame and hang <code>_skeletonize</code>; <code>analysis.safe_measure_frame</code> caps skeleton iterations and skips &gt;45%-coverage masks (documented in <code>archive_code/analysis.py</code>).</p>
+<h2>2b. Physics-layer offline benchmark (same archived detections)</h2>
+<p>Re-scored against analytic ground truth from the public specimen files (<code>tem_cnt_data/eval</code>, via <code>prior.reference_quantiles</code>; reproduces archived trace finals exactly, organiser scores to ≤0.014 nm). Acquisition is held fixed — only width correction and CDF weighting change. Legacy reconstruction from <code>tubes.csv</code> matches archived <code>active.npz</code> to 3.6e-15 nm. Regenerate: <code>python3 archive_code/benchmark_physics.py --cnt-data &lt;tem_cnt_data clone&gt;</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Variant</th>
+<th style="text-align: right;">Mean W1 (nm)</th>
+<th style="text-align: right;">Median W1 (nm)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>prior_only</td>
+<td style="text-align: right;">1.7009</td>
+<td style="text-align: right;">0.8247</td>
+</tr>
+<tr>
+<td>legacy</td>
+<td style="text-align: right;">1.5000</td>
+<td style="text-align: right;">0.7746</td>
+</tr>
+<tr>
+<td>rel_ctf</td>
+<td style="text-align: right;">1.5032</td>
+<td style="text-align: right;">0.7774</td>
+</tr>
+<tr>
+<td>rel_ctf_relvis</td>
+<td style="text-align: right;">1.5321</td>
+<td style="text-align: right;">0.7603</td>
+</tr>
+<tr>
+<td>rel_ctf_hajek <strong>(primary)</strong></td>
+<td style="text-align: right;">1.4440</td>
+<td style="text-align: right;">0.8247</td>
+</tr>
+<tr>
+<td>rel_ctf_hajek_len</td>
+<td style="text-align: right;">1.4488</td>
+<td style="text-align: right;">0.8247</td>
+</tr>
+<tr>
+<td>abs_ctf</td>
+<td style="text-align: right;">1.5386</td>
+<td style="text-align: right;">0.8023</td>
+</tr>
+<tr>
+<td>abs_ctf_hajek</td>
+<td style="text-align: right;">1.4492</td>
+<td style="text-align: right;">0.7532</td>
+</tr>
+</tbody>
+</table>
+<p>Primary (rel_ctf_hajek) vs legacy: mean ΔW1 <strong>-0.0560 nm</strong> (paired-bootstrap 95% CI [-0.165, +0.043] — includes zero), improved on 7/12 changed specimens. Gains concentrate in S24/S15/S9; S3 regresses past even the prior — the visibility parameters must be refit on the training audit (LOSO-CV) before adoption. Relative CTF alone changes mean W1 by only ~+0.003 nm at these defocuses; the Hajek weighting drives the difference. See <code>docs/FRINGE_AND_WEIGHTING.md</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Specimen</th>
+<th style="text-align: right;">legacy W1</th>
+<th style="text-align: right;">physics W1</th>
+<th style="text-align: right;">Δ (physics−legacy)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S2</td>
+<td style="text-align: right;">1.925</td>
+<td style="text-align: right;">1.841</td>
+<td style="text-align: right;">-0.084</td>
+</tr>
+<tr>
+<td>S3</td>
+<td style="text-align: right;">0.775</td>
+<td style="text-align: right;">1.408</td>
+<td style="text-align: right;">+0.634</td>
+</tr>
+<tr>
+<td>S4</td>
+<td style="text-align: right;">0.573</td>
+<td style="text-align: right;">0.593</td>
+<td style="text-align: right;">+0.020</td>
+</tr>
+<tr>
+<td>S5</td>
+<td style="text-align: right;">0.749</td>
+<td style="text-align: right;">0.726</td>
+<td style="text-align: right;">-0.023</td>
+</tr>
+<tr>
+<td>S9</td>
+<td style="text-align: right;">5.845</td>
+<td style="text-align: right;">5.472</td>
+<td style="text-align: right;">-0.373</td>
+</tr>
+<tr>
+<td>S10</td>
+<td style="text-align: right;">0.235</td>
+<td style="text-align: right;">0.246</td>
+<td style="text-align: right;">+0.011</td>
+</tr>
+<tr>
+<td>S15</td>
+<td style="text-align: right;">3.751</td>
+<td style="text-align: right;">3.193</td>
+<td style="text-align: right;">-0.558</td>
+</tr>
+<tr>
+<td>S17</td>
+<td style="text-align: right;">0.278</td>
+<td style="text-align: right;">0.343</td>
+<td style="text-align: right;">+0.065</td>
+</tr>
+<tr>
+<td>S21</td>
+<td style="text-align: right;">0.449</td>
+<td style="text-align: right;">0.427</td>
+<td style="text-align: right;">-0.022</td>
+</tr>
+<tr>
+<td>S23</td>
+<td style="text-align: right;">0.959</td>
+<td style="text-align: right;">0.976</td>
+<td style="text-align: right;">+0.017</td>
+</tr>
+<tr>
+<td>S24</td>
+<td style="text-align: right;">3.933</td>
+<td style="text-align: right;">2.964</td>
+<td style="text-align: right;">-0.969</td>
+</tr>
+<tr>
+<td>S25</td>
+<td style="text-align: right;">2.696</td>
+<td style="text-align: right;">2.579</td>
+<td style="text-align: right;">-0.117</td>
+</tr>
+</tbody>
+</table>
 <h2>3. Visualisations (<code>visualisations/</code>)</h2>
 <p><img alt="01_wasserstein_vs_time.png" src="visualisations/01_wasserstein_vs_time.png" /></p>
 <p><em>01_wasserstein_vs_time.png — Mean W1 vs instrument time (carry-forward), recomputed from trace.csv.</em></p>
@@ -295,6 +433,8 @@ cross-checked against the archived <code>summary.txt</code>.</p>
 <p><em>07_synthetic_w1_convergence.png — Synthetic W1 vs cumulative tubes and vs instrument time.</em></p>
 <p><img alt="08_tube_detections.png" src="visualisations/08_tube_detections.png" /></p>
 <p><em>08_tube_detections.png — Archived tubes.csv detections: calibrated diameter vs visible length, coloured by confidence.</em></p>
+<p><img alt="09_physics_benchmark.png" src="visualisations/09_physics_benchmark.png" /></p>
+<p><em>09_physics_benchmark.png — Physics-layer offline benchmark: mean W1 by variant and per-specimen legacy vs physics (same archived detections).</em></p>
 <h2>4. Deliverables &amp; reproduction</h2>
 <table>
 <thead>
@@ -318,7 +458,7 @@ cross-checked against the archived <code>summary.txt</code>.</p>
 </tr>
 <tr>
 <td><code>visualisations/*.png</code></td>
-<td>8 plots listed in §3</td>
+<td>9 plots listed in §3</td>
 </tr>
 <tr>
 <td><code>results_data/per_specimen_scores.csv</code></td>
@@ -327,6 +467,10 @@ cross-checked against the archived <code>summary.txt</code>.</p>
 <tr>
 <td><code>results_data/benchmark_summary.json</code>, <code>trace_summary.json</code></td>
 <td>Recomputed benchmark aggregates</td>
+</tr>
+<tr>
+<td><code>results_data/physics_benchmark.json</code>, <code>physics_benchmark_per_specimen.csv</code></td>
+<td>Physics-layer offline benchmark (§2b)</td>
 </tr>
 <tr>
 <td><code>results_data/synthetic_summary.json</code>, <code>synthetic_trace.csv</code></td>
@@ -338,7 +482,7 @@ cross-checked against the archived <code>summary.txt</code>.</p>
 </tr>
 </tbody>
 </table>
-<p>Reproduce everything: <code>python3 archive_code/build_solution.py</code> (needs numpy/scipy/matplotlib/opencv/nbformat/nbconvert/ipykernel/markdown).
+<p>Reproduce everything: <code>python3 archive_code/build_solution.py</code> (needs numpy/scipy/matplotlib/opencv/nbformat/nbconvert/ipykernel/markdown), then <code>python3 archive_code/benchmark_physics.py --cnt-data &lt;tem_cnt_data clone&gt;</code> for §2b.
 The original simulator agent (<code>archive_code/original_solution/</code>, <code>solution/run.sh</code>) requires the Rust <code>temtwin</code> build from <code>tem_sim</code>; the archived macOS binary in <code>solution/.runtime/</code> does not load on Linux.</p>
 <h2>5. Method in brief</h2>
 <p>At t=0 the agent predicts diameter quantiles from the reactor log using 33 training specimens (prior). It surveys at low magnification, nominates elongated features, centres targets by image shift, then images at 85k–170k× chosen from the current distribution (defocus/exposure per <code>original_solution/agent.py</code>), blanks the beam during stage moves, and detects persistent parallel wall fringes, converting fringe spacing with the frame pixel-size readout. A training-fitted wide-tube offset (§1) calibrates widths; poor-confidence detections keep prior mass. Fixed and prior policies are the controls under the same 12-frame budget.</p>
