@@ -18,9 +18,10 @@ For the PDF explanation (`build_pdf.py`, output `CNT_3_6_Explanation_and_Improve
 |---|---|
 | `build_solution.py` | Generator: builds `output/cnt_3_6_solution.ipynb`, executes it, exports `cnt_3_6_solution.html`, writes `EXPECTED_OUTPUT_REPORT.md/.html` from the notebook's result JSONs |
 | `build_pdf.py` | Builds `output/CNT_3_6_Explanation_and_Improvements.pdf` (explain + improvement guide) from the generated JSONs/plots |
-| `analysis.py` | Core analysis imported by the notebook: organiser-score/trace/tubes loading + recomputation, safe synthetic measurement, synthetic demo run, all 8 plots |
-| `agent.py`, `synthetic_scope.py`, `run.py` | Unmodified copies of the top-level Linux-runnable agent, synthetic scope, and runner |
-| `original_solution/` | Unmodified copies of the archived simulator solution (`agent.py`, `measure.py`, `prior.py`, `report.py`, `calibrate.py`, `fit_calibration.py`, `check_measure.py`, `run.sh`, `README.md`, `calibration.json`) |
+| `analysis.py` | Core analysis imported by the notebook: organiser-score/trace/tubes loading + recomputation, safe synthetic measurement, synthetic demo run, plots 01–08 (09 from `benchmark_physics.py`) |
+| `benchmark_physics.py`, `fit_physics_loso.py`, `evaluate_kernels.py`, `audit_specimens.py`, `overlap_analysis.py` | Offline physics benchmark (§6b), LOSO width-bias gate, prior-kernel LOSO selection (§3.1), S3/zero-detection audits, faint×ignored-image overlap (§5) |
+| `agent.py`, `synthetic_scope.py`, `run.py` | Copies of the top-level Linux-runnable agent, synthetic scope, and runner (synced with the fixed top-level `agent.py`) |
+| `original_solution/` | Copies of the simulator solution (`agent.py`, `measure.py`, `prior.py`, `report.py`, `calibrate.py`, `fit_calibration.py`, `check_measure.py`, `run.sh`, `README.md`, `calibration.json`), synced with current `solution/` code (kernels, survey cap, faint-THIN, bracketing) |
 
 ## Notes / known issues found while reproducing
 
@@ -29,11 +30,11 @@ For the PDF explanation (`build_pdf.py`, output `CNT_3_6_Explanation_and_Improve
   analysed from its archived outputs in `solution/results/benchmark/`
   rather than re-run. Running the original agent needs the Rust `temtwin`
   build from https://github.com/cab-ucf/tem_sim on a supported platform.
-- Top-level `agent.measure_frame` has a fallback (Canny + morphological
-  close) that can fill an entire sparse frame; `_skeletonize` then never
-  terminates (eroding an all-white frame stays all-white) — `python3 run.py
-  --synthetic` hangs. `analysis.safe_measure_frame` caps skeleton
-  iterations and rejects masks covering >45% of the frame; detection
-  logic itself is unchanged. Originals here are kept unmodified for audit.
+- Top-level `agent.measure_frame` previously hung: its fallback (Canny +
+  morphological close) could fill an entire sparse frame and `_skeletonize`
+  never terminated on an all-white mask. **Fixed** in top-level `agent.py`
+  (reject >45%-coverage masks + cap skeleton iterations at 500; no skimage
+  dependency) — `python3 run.py --synthetic` now completes in ~7 s.
+  `analysis.safe_measure_frame` (the notebook path) is unchanged.
 - `solution/.venv` is a broken symlink to a macOS python path; the system
   `python3` is used instead.
