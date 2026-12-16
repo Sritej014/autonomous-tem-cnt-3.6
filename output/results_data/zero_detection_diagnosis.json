@@ -1,0 +1,408 @@
+{
+  "n_unchanged": 13,
+  "by_category": {
+    "no_detections_at_all": 7,
+    "detections_all_below_calibration_floor": 6
+  },
+  "specimens": [
+    {
+      "specimen": "S1",
+      "category": "no_detections_at_all",
+      "prior_w1_nm": 1.08,
+      "truth_median_nm": 1.383115985863799,
+      "n_active_tube_rows": 0,
+      "n_used": 0,
+      "max_confidence": null,
+      "n_conf_ge_0.48_detector_gate": 0,
+      "median_diameter_nm": null,
+      "median_visible_length_nm": null,
+      "subtype": "survey_exhaustion_no_target",
+      "counterfactual_floor_w1_nm": {},
+      "trace_events": {
+        "prior": 1,
+        "survey": 11,
+        "field": 1
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ]
+      ],
+      "instrument_time_s": 22.800000000000004
+    },
+    {
+      "specimen": "S6",
+      "category": "no_detections_at_all",
+      "prior_w1_nm": 0.381,
+      "truth_median_nm": 2.7786786036343867,
+      "n_active_tube_rows": 0,
+      "n_used": 0,
+      "max_confidence": null,
+      "n_conf_ge_0.48_detector_gate": 0,
+      "median_diameter_nm": null,
+      "median_visible_length_nm": null,
+      "subtype": "targets_tried_measure_found_nothing",
+      "counterfactual_floor_w1_nm": {},
+      "trace_events": {
+        "prior": 1,
+        "survey": 11,
+        "target": 1
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ]
+      ],
+      "instrument_time_s": 22.6
+    },
+    {
+      "specimen": "S7",
+      "category": "detections_all_below_calibration_floor",
+      "prior_w1_nm": 3.739,
+      "truth_median_nm": 10.487797393458177,
+      "n_active_tube_rows": 2,
+      "n_used": 0,
+      "max_confidence": 0.5921577420828711,
+      "n_conf_ge_0.48_detector_gate": 2,
+      "median_diameter_nm": 6.65890609388576,
+      "median_visible_length_nm": 10.000000000000002,
+      "subtype": null,
+      "counterfactual_floor_w1_nm": {
+        "legacy_floor_0.48": 3.6031172224538253,
+        "legacy_floor_0.55": 3.569328533110202
+      },
+      "trace_events": {
+        "prior": 1,
+        "survey": 10,
+        "target": 1,
+        "field": 1
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ],
+        [
+          "85000",
+          "-65"
+        ]
+      ],
+      "instrument_time_s": 22.100000000000005
+    },
+    {
+      "specimen": "S8",
+      "category": "detections_all_below_calibration_floor",
+      "prior_w1_nm": 4.711,
+      "truth_median_nm": 8.354217424770095,
+      "n_active_tube_rows": 3,
+      "n_used": 0,
+      "max_confidence": 0.48486225496761265,
+      "n_conf_ge_0.48_detector_gate": 3,
+      "median_diameter_nm": 8.549283743997487,
+      "median_visible_length_nm": 9.882352941176473,
+      "subtype": null,
+      "counterfactual_floor_w1_nm": {
+        "legacy_floor_0.48": 3.751436975280669,
+        "legacy_floor_0.55": 4.724653753280469
+      },
+      "trace_events": {
+        "prior": 1,
+        "survey": 9,
+        "target": 2,
+        "field": 1
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ],
+        [
+          "85000",
+          "-65"
+        ]
+      ],
+      "instrument_time_s": 21.400000000000006
+    },
+    {
+      "specimen": "S11",
+      "category": "no_detections_at_all",
+      "prior_w1_nm": 0.959,
+      "truth_median_nm": 1.2162878132879213,
+      "n_active_tube_rows": 0,
+      "n_used": 0,
+      "max_confidence": null,
+      "n_conf_ge_0.48_detector_gate": 0,
+      "median_diameter_nm": null,
+      "median_visible_length_nm": null,
+      "subtype": "targets_tried_measure_found_nothing",
+      "counterfactual_floor_w1_nm": {},
+      "trace_events": {
+        "prior": 1,
+        "survey": 8,
+        "target": 3,
+        "field": 1
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ],
+        [
+          "85000",
+          "-65"
+        ]
+      ],
+      "instrument_time_s": 20.7
+    },
+    {
+      "specimen": "S12",
+      "category": "detections_all_below_calibration_floor",
+      "prior_w1_nm": 0.825,
+      "truth_median_nm": 1.1300882249904043,
+      "n_active_tube_rows": 2,
+      "n_used": 0,
+      "max_confidence": 0.5973200722206373,
+      "n_conf_ge_0.48_detector_gate": 2,
+      "median_diameter_nm": 1.2564714711073321,
+      "median_visible_length_nm": 11.333333333333334,
+      "subtype": null,
+      "counterfactual_floor_w1_nm": {
+        "legacy_floor_0.48": 0.6202013050721625,
+        "legacy_floor_0.55": 0.6202013050721625
+      },
+      "trace_events": {
+        "prior": 1,
+        "survey": 8,
+        "target": 3,
+        "field": 1
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ],
+        [
+          "85000",
+          "-65"
+        ]
+      ],
+      "instrument_time_s": 19.700000000000003
+    },
+    {
+      "specimen": "S13",
+      "category": "no_detections_at_all",
+      "prior_w1_nm": 0.173,
+      "truth_median_nm": 2.4402157450935666,
+      "n_active_tube_rows": 0,
+      "n_used": 0,
+      "max_confidence": null,
+      "n_conf_ge_0.48_detector_gate": 0,
+      "median_diameter_nm": null,
+      "median_visible_length_nm": null,
+      "subtype": "targets_tried_measure_found_nothing",
+      "counterfactual_floor_w1_nm": {},
+      "trace_events": {
+        "prior": 1,
+        "survey": 9,
+        "target": 2,
+        "field": 1
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ],
+        [
+          "85000",
+          "-65"
+        ]
+      ],
+      "instrument_time_s": 21.400000000000002
+    },
+    {
+      "specimen": "S14",
+      "category": "no_detections_at_all",
+      "prior_w1_nm": 0.535,
+      "truth_median_nm": 2.9581202263885875,
+      "n_active_tube_rows": 0,
+      "n_used": 0,
+      "max_confidence": null,
+      "n_conf_ge_0.48_detector_gate": 0,
+      "median_diameter_nm": null,
+      "median_visible_length_nm": null,
+      "subtype": "targets_tried_measure_found_nothing",
+      "counterfactual_floor_w1_nm": {},
+      "trace_events": {
+        "prior": 1,
+        "survey": 9,
+        "target": 2,
+        "field": 1
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ],
+        [
+          "85000",
+          "-65"
+        ]
+      ],
+      "instrument_time_s": 22.400000000000006
+    },
+    {
+      "specimen": "S16",
+      "category": "detections_all_below_calibration_floor",
+      "prior_w1_nm": 1.442,
+      "truth_median_nm": 1.0557055402127506,
+      "n_active_tube_rows": 2,
+      "n_used": 0,
+      "max_confidence": 0.5782184753103615,
+      "n_conf_ge_0.48_detector_gate": 2,
+      "median_diameter_nm": 5.0334264635973005,
+      "median_visible_length_nm": 13.882352941176473,
+      "subtype": null,
+      "counterfactual_floor_w1_nm": {
+        "legacy_floor_0.48": 1.7429039823269716,
+        "legacy_floor_0.55": 1.7429039823269716
+      },
+      "trace_events": {
+        "prior": 1,
+        "survey": 6,
+        "target": 5,
+        "field": 1
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ],
+        [
+          "85000",
+          "-65"
+        ]
+      ],
+      "instrument_time_s": 19.3
+    },
+    {
+      "specimen": "S18",
+      "category": "no_detections_at_all",
+      "prior_w1_nm": 0.245,
+      "truth_median_nm": 1.5680667331127047,
+      "n_active_tube_rows": 0,
+      "n_used": 0,
+      "max_confidence": null,
+      "n_conf_ge_0.48_detector_gate": 0,
+      "median_diameter_nm": null,
+      "median_visible_length_nm": null,
+      "subtype": "survey_exhaustion_no_target",
+      "counterfactual_floor_w1_nm": {},
+      "trace_events": {
+        "prior": 1,
+        "survey": 11,
+        "field": 1
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ]
+      ],
+      "instrument_time_s": 22.800000000000004
+    },
+    {
+      "specimen": "S19",
+      "category": "detections_all_below_calibration_floor",
+      "prior_w1_nm": 0.476,
+      "truth_median_nm": 2.6265716640264234,
+      "n_active_tube_rows": 4,
+      "n_used": 0,
+      "max_confidence": 0.5742438489018692,
+      "n_conf_ge_0.48_detector_gate": 4,
+      "median_diameter_nm": 2.1997091549734926,
+      "median_visible_length_nm": 19.848039215686278,
+      "subtype": null,
+      "counterfactual_floor_w1_nm": {
+        "legacy_floor_0.48": 0.4949573893782563,
+        "legacy_floor_0.55": 0.4657729067916367
+      },
+      "trace_events": {
+        "prior": 1,
+        "survey": 5,
+        "target": 7
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ],
+        [
+          "85000",
+          "-65"
+        ]
+      ],
+      "instrument_time_s": 17.399999999999995
+    },
+    {
+      "specimen": "S20",
+      "category": "no_detections_at_all",
+      "prior_w1_nm": 0.299,
+      "truth_median_nm": 2.3470864905380875,
+      "n_active_tube_rows": 0,
+      "n_used": 0,
+      "max_confidence": null,
+      "n_conf_ge_0.48_detector_gate": 0,
+      "median_diameter_nm": null,
+      "median_visible_length_nm": null,
+      "subtype": "survey_exhaustion_no_target",
+      "counterfactual_floor_w1_nm": {},
+      "trace_events": {
+        "prior": 1,
+        "survey": 11,
+        "field": 1
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ]
+      ],
+      "instrument_time_s": 22.800000000000004
+    },
+    {
+      "specimen": "S22",
+      "category": "detections_all_below_calibration_floor",
+      "prior_w1_nm": 0.441,
+      "truth_median_nm": 2.748599316135709,
+      "n_active_tube_rows": 1,
+      "n_used": 0,
+      "max_confidence": 0.505076776295667,
+      "n_conf_ge_0.48_detector_gate": 1,
+      "median_diameter_nm": 6.749487971132628,
+      "median_visible_length_nm": 9.882352941176473,
+      "subtype": null,
+      "counterfactual_floor_w1_nm": {
+        "legacy_floor_0.48": 0.674625217134561,
+        "legacy_floor_0.55": 0.4430875301941704
+      },
+      "trace_events": {
+        "prior": 1,
+        "survey": 10,
+        "target": 2
+      },
+      "target_field_optics_tried": [
+        [
+          "120000",
+          "-42"
+        ],
+        [
+          "85000",
+          "-65"
+        ]
+      ],
+      "instrument_time_s": 22.9
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 import argparse
 import csv
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 import time
 
@@ -31,14 +31,46 @@ THIN = Optics(170_000, 2.0, -28, 21.0)
 WIDE = Optics(85_000, 1.5, -65, 21.0)
 
 
-def choose_optics(distribution, retry):
+def choose_optics(distribution, retry, faint=False):
     if retry:
         return WIDE
+    if faint:
+        # Opt-in faint trigger: previous measure frame(s) produced only
+        # sub-floor (0.48-0.60) detections; THIN's finer pixels + longer
+        # exposure resolve faint walls better. Checked before median rule.
+        return THIN
     if np.quantile(distribution, 0.30) < 1.6:
         return THIN
     if np.median(distribution) > 6.0:
         return WIDE
     return BALANCED
+
+
+# Experimental defocus bracketing (opt-in via --defocus-bracketing; default
+# off, archived behaviour unchanged). On a zero-detection targeted frame the
+# same target (image shift only, no stage move) is retried at the next
+# underfocus in its recipe's bracket. All values are negative (underfocus,
+# tem_sim convention); the BALANCED/WIDE brackets pass through Scherzer
+# (~-77.5 nm at 80 kV, Cs=1 mm) toward stronger phase contrast. These values
+# are unvalidated on the simulator — do not enable for scored runs without
+# the P1-1 audit in the PDF roadmap.
+DEFOCUS_BRACKETS = {
+    "THIN": (-28.0, -42.0, -77.5),
+    "BALANCED": (-42.0, -77.5, -110.0),
+    "WIDE": (-65.0, -110.0, -180.0),
+    "SURVEY": (-4_000.0,),
+}
+_RECIPE_NAMES = {SURVEY: "SURVEY", BALANCED: "BALANCED", THIN: "THIN", WIDE: "WIDE"}
+
+
+def next_bracket_optics(optics, attempt_idx):
+    """Return `optics` with the attempt_idx-th bracketed defocus (dataclass-aware)."""
+    name = _RECIPE_NAMES.get(optics)
+    if name is None:  # already bracketed/custom optics: keep its own defocus
+        return optics
+    defoci = DEFOCUS_BRACKETS[name]
+    idx = min(max(int(attempt_idx), 0), len(defoci) - 1)
+    return replace(optics, defocus_nm=float(defoci[idx]))
 
 
 def fields(seed, n, spacing):
@@ -104,7 +136,8 @@ def _calibrated_width(tube, calibration):
     return float(correct_width(np.array([base]), calibration.get("offset_nm", 0.0))[0])
 
 
-def experiment(scope, prior, *, policy, frames, seed, save_frames=None, calibration=None, survey=SURVEY):
+def experiment(scope, prior, *, policy, frames, seed, save_frames=None, calibration=None, survey=SURVEY,
+               defocus_bracketing=False, max_empty_surveys=0, faint_thin_trigger=False):
     """Operator-only code. This function sees no specimen file or Truth object."""
     elapsed_start = scope.t
     records, observations, measurements = [], [], []
@@ -117,12 +150,27 @@ def experiment(scope, prior, *, policy, frames, seed, save_frames=None, calibrat
     inverter = _physics_inverter(calibration)
     reported_kwargs = _reported_kwargs(calibration)
     targets, detection_count, retries = [], 0, 0
+    bracket_state = None  # {"offset", "recipe", "idx"} while a bracket retry is pending
+    empty_surveys = 0  # consecutive surveys nominating no target (survey-burn guard)
+    faint = False  # last measure frame produced only sub-floor detections
+    # max_empty_surveys>0 (opt-in, --max-empty-surveys): after that many
+    # consecutive empty surveys, force a BALANCED field frame instead of
+    # another survey. Archived behaviour (0) surveyed until the last frame
+    # (e.g. S1/S18/S20: 11 surveys, 0 targets, 1 field).
     for ix in range(1, frames + 1):
         offset = (0.0, 0.0)
-        if policy == "active" and targets:
+        if policy == "active" and defocus_bracketing and bracket_state is not None:
+            event, xy = "target", None
+            offset = bracket_state["offset"]
+            optics = next_bracket_optics(bracket_state["recipe"], bracket_state["idx"])
+        elif policy == "active" and targets:
             event, xy, offset = "target", None, targets.pop(0)
-            optics = choose_optics(estimate, retries > 0)
-        elif policy == "active" and ix < frames:
+            optics = choose_optics(estimate, retries > 0,
+                                   faint=faint_thin_trigger and faint)
+            if defocus_bracketing:
+                bracket_state = {"offset": offset, "recipe": optics, "idx": 0}
+        elif (policy == "active" and ix < frames
+              and not (max_empty_surveys and empty_surveys >= max_empty_surveys)):
             event, xy, optics = "survey", next(positions), survey
         else:
             event, xy, optics = "field", next(positions), BALANCED
@@ -131,16 +179,26 @@ def experiment(scope, prior, *, policy, frames, seed, save_frames=None, calibrat
         if event == "survey":
             targets = scout_targets(frame.data, frame.dx * 1e9)[:2]
             retries = 0
+            empty_surveys = 0 if targets else empty_surveys + 1
         else:
+            empty_surveys = 0  # any measure frame resets the survey-burn counter
             tubes = measure(frame.data, frame.dx * 1e9, optics=optics, physics=inverter)
+            if tubes:
+                faint = max(t.confidence for t in tubes) < 0.6
             observations.append(tubes)
             detection_count += len(tubes)
             estimate = update(prior, observations)
             reported = update(prior, observations, **reported_kwargs) if calibration else estimate
             if tubes:
                 targets = []  # new survey rather than measuring the same object twice
+                bracket_state = None
             else:
                 retries += 1
+                if defocus_bracketing and event == "target" and bracket_state is not None:
+                    bracket_state["idx"] += 1
+                    recipe = _RECIPE_NAMES.get(bracket_state["recipe"])
+                    if recipe is None or bracket_state["idx"] >= len(DEFOCUS_BRACKETS[recipe]):
+                        bracket_state = None  # bracket exhausted: fall back to normal flow
             for tube in tubes:
                 measurements.append({
                     "frame": ix, "time_s": elapsed, "pixel_nm": frame.dx * 1e9,
@@ -193,6 +251,13 @@ def main():
     parser.add_argument("--save-frames", action="store_true")
     parser.add_argument("--calibration", type=Path, help="training-only width calibration JSON")
     parser.add_argument("--no-score", action="store_true", help="keep target specimen geometry out of scoring")
+    parser.add_argument("--defocus-bracketing", action="store_true",
+                        help="experimental: retry empty targets at bracketed defoci (default off)")
+    parser.add_argument("--max-empty-surveys", type=int, default=0,
+                        help="force a field frame after this many consecutive target-less surveys "
+                             "(0 = legacy survey-until-last-frame behaviour)")
+    parser.add_argument("--faint-thin-trigger", action="store_true",
+                        help="opt-in: use THIN optics on targets following sub-floor-only detections")
     args = parser.parse_args()
     if args.frames < 1 or args.pixels < 64:
         parser.error("use at least one frame and 64 detector pixels")
@@ -244,6 +309,9 @@ def main():
                 distribution, records, measured = experiment(
                     scope, prior, policy=policy, frames=args.frames, seed=args.seed,
                     save_frames=save_frames, calibration=calibration,
+                    defocus_bracketing=args.defocus_bracketing,
+                    max_empty_surveys=args.max_empty_surveys,
+                    faint_thin_trigger=args.faint_thin_trigger,
                 )
             archives[policy][path.stem] = distribution
             for number, (elapsed, q, count, event, optics) in enumerate(records):
@@ -258,7 +326,8 @@ def main():
                   f"{records[-1][2]:2} detections{score} ({time.monotonic()-t0:.1f} wall s)", flush=True)
             np.savez_compressed(args.out / f"{policy}.npz", **archives[policy])
             write_csv(args.out / "trace.csv", trace, ["sample", "policy", "frame", "event", "instrument_s",
-                      "detections", "w1_nm", "magnification", "exposure_s", "defocus_nm", "c2_dial"])
+                      "detections", "w1_nm", "magnification", "exposure_s", "defocus_nm", "c2_dial",
+                      "voltage_v", "cs_mm"])
             write_csv(args.out / "tubes.csv", all_measurements, ["sample", "policy", "frame", "time_s",
                        "pixel_nm", "stage_x_um", "stage_y_um", "shift_x_nm", "shift_y_nm", "diameter_nm",
                        "apparent_diameter_nm", "physics_diameter_nm", "ctf_correction_nm",

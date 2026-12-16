@@ -145,12 +145,21 @@ def _tube_mask(gray: np.ndarray) -> np.ndarray:
     return out
 
 
-def _skeletonize(mask: np.ndarray) -> np.ndarray:
-    # morphological skeletonization
+def _skeletonize(mask: np.ndarray, max_iter: int = 500, max_coverage: float = 0.45) -> np.ndarray:
+    # Morphological skeletonization, guarded against non-termination.
+    # Eroding an all-white mask never empties it, so the previous unbounded
+    # ``while True`` loop hung on near-full Canny-fallback masks. Reject
+    # empty/near-full masks outright and cap the erosion iterations
+    # (mirrors archive_code/analysis.safe_skeletonize; no skimage dependency).
+    if mask is None or mask.size == 0:
+        return np.zeros_like(mask, dtype=np.uint8) if mask is not None else np.zeros((0, 0), np.uint8)
     img = (mask > 0).astype(np.uint8)
+    coverage = float(img.mean())
+    if coverage == 0.0 or coverage > max_coverage:
+        return np.zeros_like(img) * 255
     skel = np.zeros_like(img)
     element = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
-    while True:
+    for _ in range(max_iter):
         eroded = cv2.erode(img, element)
         opened = cv2.dilate(eroded, element)
         temp = cv2.subtract(img, opened)
@@ -169,7 +178,7 @@ def _estimate_tubes_from_mask(mask: np.ndarray, dx_nm: float, cfg: AgentConfig, 
     """
     diameters: list[float] = []
     lengths: list[float] = []
-    if mask is None or mask.max() == 0:
+    if mask is None or mask.max() == 0 or float((mask > 0).mean()) > 0.45:
         return diameters, lengths
 
     dist = cv2.distanceTransform((mask > 0).astype(np.uint8), cv2.DIST_L2, 5)
@@ -301,7 +310,7 @@ def measure_frame(frame_data: np.ndarray, dx_m: float, cfg: AgentConfig) -> tupl
         edges = cv2.dilate(edges, np.ones((3, 3), np.uint8), iterations=1)
         # fill enclosed-ish regions via distance from edges (cheap fallback)
         mask2 = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8), iterations=2)
-        d2, l2 = _estimate_tubes_from_mask(mask2, dx_nm, cfg)
+        d2, l2 = ([], []) if float((mask2 > 0).mean()) > 0.45 else _estimate_tubes_from_mask(mask2, dx_nm, cfg)
         if len(d2) > len(diams):
             diams, lens, mask = d2, l2, mask2
 

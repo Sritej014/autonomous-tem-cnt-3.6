@@ -1,0 +1,87 @@
+{
+  "truth_median_nm": 2.630092303586946,
+  "prior_median_nm": 3.3145199206344493,
+  "events_frame0_12": [
+    "prior",
+    "survey",
+    "survey",
+    "survey",
+    "survey",
+    "survey",
+    "survey",
+    "survey",
+    "survey",
+    "target",
+    "target",
+    "survey",
+    "field"
+  ],
+  "n_tube_rows": 2,
+  "tubes": [
+    {
+      "frame": 10,
+      "defocus_nm": -65.0,
+      "apparent_nm": 6.804895008467806,
+      "physics_nm": 6.770968460341123,
+      "corrected_nm": 8.383786764275168,
+      "confidence": 1.0,
+      "visible_length_nm": 31.29411764705883,
+      "visibility_p_at_corrected_width": 0.9053479757757885,
+      "legacy_weight": 0.5,
+      "hajek_weight_precap": 1.1045476731122137,
+      "truth_percentile_of_corrected": 0.878,
+      "prior_percentile_of_corrected": 1.0
+    },
+    {
+      "frame": 10,
+      "defocus_nm": -65.0,
+      "apparent_nm": 6.560231050807831,
+      "physics_nm": 6.526420732149886,
+      "corrected_nm": 8.13923903608393,
+      "confidence": 1.0,
+      "visible_length_nm": 20.70588235294118,
+      "visibility_p_at_corrected_width": 0.9023852071566055,
+      "legacy_weight": 0.5,
+      "hajek_weight_precap": 1.1081741944229964,
+      "truth_percentile_of_corrected": 0.869,
+      "prior_percentile_of_corrected": 1.0
+    }
+  ],
+  "legacy_total_mass": 1.0,
+  "hajek_precap_mass": 2.21272186753521,
+  "hajek_diagnostics": {
+    "n_accepted": 2,
+    "ess": 1.9999946277570928,
+    "ess_per_field": [
+      1.9999946277570928
+    ],
+    "field_masses": [
+      2.0
+    ],
+    "max_weight_share": 0.5008194706628046,
+    "clipped_fraction": 0.0,
+    "total_observation_mass": 2.0,
+    "weighting": "hajek"
+  },
+  "w1_by_variant": {
+    "prior_only": 1.156473544151912,
+    "legacy": 0.774566773214983,
+    "hajek": 1.4080692046774501,
+    "hajek_stab": 1.4081679706961066,
+    "hajek_cap1.0": 0.7772587176380521,
+    "hajek_cap0.5": 0.7503742877841679,
+    "hajek_strength16": 0.7503742877841679,
+    "legacy_cap2_as_is": 0.774566773214983
+  },
+  "leave_one_tube_out": {
+    "drop_tube0": {
+      "hajek": 0.8381441507384966,
+      "legacy": 0.7978592305056317
+    },
+    "drop_tube1": {
+      "hajek": 0.8062830295426869,
+      "legacy": 0.7774161975989314
+    }
+  },
+  "conclusion": "Both S3 detections are wide (corrected ~8.4/8.2 nm, truth percentile 0.88), confidence-saturated (1.0), at WIDE/-65nm after a failed BALANCED target. Legacy down-weights wide tubes (sqrt factor -> 0.5 each, total mass ~1.0); Hajek conf/p with p~high for wide tubes gives precap mass >2.0, saturated to the 2.0 cap \u2014 doubling the pull of 2 tail tubes. Not a tiny-p weight spike (ESS~2, max share 0.50), not a confidence mis-calibration (both 1.0; widths are detector-consistent). Counterfactual caps show the regression is mass-driven."
+}

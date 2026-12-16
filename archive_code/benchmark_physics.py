@@ -47,7 +47,10 @@ OUT_DATA = ROOT / "output" / "results_data"
 OUT_VIS = ROOT / "output" / "visualisations"
 LEGACY = {"strength": 4.0, "offset_nm": 1.612818303934044, "confidence_floor": 0.6}
 VARIANTS = ["prior_only", "legacy", "rel_ctf", "rel_ctf_relvis",
-            "rel_ctf_hajek", "rel_ctf_hajek_len", "abs_ctf", "abs_ctf_hajek"]
+            "rel_ctf_hajek", "rel_ctf_hajek_len", "rel_ctf_hajek_stab",
+            "abs_ctf", "abs_ctf_hajek"]
+# Stabilized Hajek candidate (not primary): raised prob. floor + tempered IPW.
+STAB_KW = {"hajek_min_p": 0.15, "hajek_tempering": 0.5}
 PRIMARY = "rel_ctf_hajek"
 
 
@@ -126,6 +129,9 @@ def main():
         per_specimen["rel_ctf_hajek_len"][s] = w1(update(
             prior, obs_rel, **LEGACY, use_physics_widths=True, visibility_model=vm,
             weighting="hajek", length_bias=True), truth[s])
+        per_specimen["rel_ctf_hajek_stab"][s] = w1(update(
+            prior, obs_rel, **LEGACY, use_physics_widths=True, visibility_model=vm,
+            weighting="hajek", **STAB_KW), truth[s])
         abs_kw = {"strength": 4.0, "offset_nm": 0.0, "confidence_floor": 0.6}
         per_specimen["abs_ctf"][s] = w1(update(
             prior, obs_abs, **abs_kw, use_physics_widths=True), truth[s])

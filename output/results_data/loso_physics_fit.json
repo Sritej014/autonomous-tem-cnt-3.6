@@ -1,0 +1,144 @@
+{
+  "scope": "training audit + TRAIN specimens only (LOSO-CV); public S1-S25 untouched",
+  "audit_rows": 145,
+  "eligible_matches": 82,
+  "broad_matches": 82,
+  "eligible_specimens": [
+    "S11",
+    "S14",
+    "S2",
+    "S20",
+    "S21",
+    "S22",
+    "S23",
+    "S3",
+    "S30",
+    "S32",
+    "S4",
+    "S6",
+    "S8"
+  ],
+  "visibility_fit": {
+    "status": "not_identifiable_from_audit",
+    "reason": "detections-only audit: no missed-tube negatives, no pixel_nm/exposure/defocus columns; VisibilityModel defaults retained"
+  },
+  "ramp_start_identifiability": "not identifiable from this audit: all 82 confident non-bundle matches have measured_nm >= 5.81 nm, where clip((w-start)/2,0,1) is saturated at 1 for any start<=3.81; fold ramp_start therefore stays at the 3.5 nm init. Only offset_max is fitted (mean ~1.72 nm).",
+  "diameter_loso_mae_nm": {
+    "fitted_ramp_broad": 0.5647913971003461,
+    "legacy_fixed_ramp_broad": 0.5543015838731755,
+    "refit_offset_fixed_ramp_broad": 0.5708348261993965,
+    "fitted_ramp_wide_eligible": 0.5647913971003461,
+    "legacy_fixed_ramp_wide_eligible": 0.5543015838731755
+  },
+  "fold_params_offset_ramp_start": {
+    "mean": [
+      1.716766158283756,
+      3.5
+    ],
+    "std": [
+      0.031071188575800844,
+      0.0
+    ],
+    "folds": [
+      [
+        1.72161974851906,
+        3.5
+      ],
+      [
+        1.7286995870242796,
+        3.5
+      ],
+      [
+        1.7216197515514085,
+        3.5
+      ],
+      [
+        1.7358976138869804,
+        3.5
+      ],
+      [
+        1.7287042039401417,
+        3.5
+      ],
+      [
+        1.6618213603308198,
+        3.5
+      ],
+      [
+        1.735744938534705,
+        3.5
+      ],
+      [
+        1.7358976163441435,
+        3.5
+      ],
+      [
+        1.7478064266027074,
+        3.5
+      ],
+      [
+        1.728699578880054,
+        3.5
+      ],
+      [
+        1.747806426272381,
+        3.5
+      ],
+      [
+        1.6618214033343717,
+        3.5
+      ],
+      [
+        1.6618214024677724,
+        3.5
+      ]
+    ]
+  },
+  "updated_w1_loso_nm": {
+    "prior_only": 1.1467022208303865,
+    "legacy_refit_offset": 0.8550106778604747,
+    "fitted_ramp": 0.8561671288232945,
+    "archived_training_updated_loo_nm": 0.8550106778604721,
+    "archived_training_prior_loo_nm": 1.1467022208303765
+  },
+  "fitted_minus_legacy_per_specimen_nm": {
+    "S1": 0.0,
+    "S2": 0.013958068188851147,
+    "S3": 0.01797496595728676,
+    "S4": -0.01949598255170737,
+    "S5": 0.0,
+    "S6": 0.0013253196432576608,
+    "S7": 0.0,
+    "S8": 0.0012783134836952814,
+    "S9": 0.0,
+    "S10": 0.0,
+    "S11": 0.04696903311194078,
+    "S12": 0.0,
+    "S13": 0.0,
+    "S14": -0.0023502196923441687,
+    "S15": 0.0,
+    "S16": 0.0,
+    "S17": 0.0,
+    "S18": 0.0,
+    "S19": 0.0,
+    "S20": -0.020713191138013176,
+    "S21": 0.014353242374895991,
+    "S22": -0.016727665041169182,
+    "S23": -0.01501415493590752,
+    "S24": 0.0,
+    "S25": 0.0,
+    "S26": 0.0,
+    "S27": 0.0,
+    "S28": 0.0,
+    "S29": 0.0,
+    "S30": 0.007388479672606474,
+    "S31": 0.0,
+    "S32": 0.0092166726996602,
+    "S33": 0.0
+  },
+  "gate": {
+    "fitted_below_archived_0855": false,
+    "no_specimen_regresses_over_0p1_vs_legacy": true,
+    "max_regression_vs_legacy_nm": 0.04696903311194078
+  }
+}

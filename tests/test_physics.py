@@ -165,3 +165,41 @@ def test_hajek_update_and_diagnostics():
     assert diag["total_observation_mass"] <= 2.0 + 1e-9
     assert diag["ess"] > 0 and diag["max_weight_share"] <= 1.0
     assert len(diag["ess_per_field"]) == 1
+
+
+def test_stabilized_hajek_defaults_reproduce_plain_hajek():
+    from prior import update
+    prior = np.linspace(0.5, 5.0, 1000)
+    field = [_stub(1.0, 1.2), _stub(8.0, 8.2)]
+    kw = dict(strength=4.0, offset_nm=0.0, confidence_floor=0.0,
+              use_physics_widths=True, visibility_model=VisibilityModel(),
+              weighting="hajek")
+    plain = update(prior, [field], **kw)
+    explicit_default = update(prior, [field], hajek_min_p=0.03, hajek_tempering=1.0, **kw)
+    assert np.allclose(plain, explicit_default)
+    # Tempered/raised-floor variant: finite, still mass-capped, valid quantiles.
+    stab = update(prior, [field], hajek_min_p=0.15, hajek_tempering=0.5, **kw)
+    assert np.all(np.isfinite(stab)) and np.all(np.diff(stab) >= -1e-9)
+
+
+def test_kernel_matrices_and_ensemble_predict():
+    import prior as PR
+
+    x = np.array([[0.0, 0.0, 0.0, 0.0], [1.0, 0.5, -0.5, 0.25]])
+    for kern in ("rbf", "matern15", "matern25", "rbf_ard"):
+        k = PR.kernel_matrix(x, x, kern, 1.4)
+        assert np.allclose(np.diag(k), 1.0), kern
+        assert np.all(np.isfinite(k))
+    klin = PR.kernel_matrix(x, x, "linear", 1.4)
+    assert np.allclose(np.diag(klin), (x**2).sum(axis=1) / 4)
+    assert PR.DEFAULT_KERNEL == "linear_rbf"
+
+    def _sub(value):
+        return {"x": np.zeros((1, 4)), "center": np.zeros(4), "scale": np.ones(4),
+                "coef": np.vstack([np.zeros((1, 1000)),
+                                   np.full((1, 1000), np.log(value))]),
+                "length": 1.4, "ridge": 0.15, "kernel": "rbf"}
+    ens = {"kernel": "ensemble3", "models": [_sub(2.0), _sub(8.0)]}
+    from prior import predict_prior, prior_uncertainty
+    assert np.allclose(predict_prior(ens, np.zeros(4)), 4.0)  # log-mean of 2 and 8
+    assert 0.0 <= prior_uncertainty(ens, np.zeros(4)) <= 1.0

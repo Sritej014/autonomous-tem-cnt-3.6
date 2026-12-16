@@ -80,6 +80,7 @@ Re-scored against analytic ground truth from the public specimen files (`tem_cnt
 | rel_ctf_relvis | 1.5321 | 0.7603 |
 | rel_ctf_hajek **(primary)** | 1.4440 | 0.8247 |
 | rel_ctf_hajek_len | 1.4488 | 0.8247 |
+| rel_ctf_hajek_stab | 1.4466 | 0.8247 |
 | abs_ctf | 1.5386 | 0.8023 |
 | abs_ctf_hajek | 1.4492 | 0.7532 |
 

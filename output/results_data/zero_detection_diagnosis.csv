@@ -1,0 +1,14 @@
+specimen,category,prior_w1_nm,truth_median_nm,n_rows,n_used,max_confidence,n_target_frames,n_field_frames,n_survey_frames
+S1,no_detections_at_all,1.08,1.383,0,0,,0,1,11
+S6,no_detections_at_all,0.381,2.779,0,0,,1,0,11
+S7,detections_all_below_calibration_floor,3.739,10.488,2,0,0.5921577420828711,1,1,10
+S8,detections_all_below_calibration_floor,4.711,8.354,3,0,0.48486225496761265,2,1,9
+S11,no_detections_at_all,0.959,1.216,0,0,,3,1,8
+S12,detections_all_below_calibration_floor,0.825,1.13,2,0,0.5973200722206373,3,1,8
+S13,no_detections_at_all,0.173,2.44,0,0,,2,1,9
+S14,no_detections_at_all,0.535,2.958,0,0,,2,1,9
+S16,detections_all_below_calibration_floor,1.442,1.056,2,0,0.5782184753103615,5,1,6
+S18,no_detections_at_all,0.245,1.568,0,0,,0,1,11
+S19,detections_all_below_calibration_floor,0.476,2.627,4,0,0.5742438489018692,7,0,5
+S20,no_detections_at_all,0.299,2.347,0,0,,0,1,11
+S22,detections_all_below_calibration_floor,0.441,2.749,1,0,0.505076776295667,2,0,10
